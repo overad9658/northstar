@@ -256,7 +256,7 @@ Optional card fields: `description`, `assignee`, `externalUrl`, `nextStep`, `dec
   card cannot block itself, and deleting a card removes it from every list it was on.
 - `rankReason` is one line (at most 80 characters): why the card sits where it does. `reasonFull`
   (at most 300) is the longer reason. `waitUntil` is an ISO date and time before which the card
-  waits on the clock, or null. `outcome` (at most 200) is what the card's chain of work reaches.
+  waits on the clock, or null. `outcome` (at most 500) is what the card's chain of work reaches.
   A sequencing pass usually sets these; see [Sequence](#sequence).
 - `constraintId` links the card to a constraint (null unlinks it). `constraintRating` is how the
   card bears on that constraint: `removes`, `eases`, `neutral` or `adds_load`, or null for not

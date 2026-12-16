@@ -46,7 +46,8 @@ The token comes from your environment, so it is not written into the file:
 | `list_projects` | read | List projects, optionally by `projectId`, `externalUrl` or `stage` (`Idea` lists the ideas) |
 | `get_project` | read | One project by `id` |
 | `list_cards` | read | Kanban cards across boards by `key`, `externalUrl`, `projectId`, `teamId`, `assignee`, `tag`, `source` or `decision: "open"`. Archived cards appear only with `archived: "include"` or `"only"`. `sort: "rank"` orders by rank, unranked last; `sort: "constraint"` orders by constraint rank, then rating. |
-| `get_card_by_key` | read | One card by its stable `key` |
+| `get_card` | read | One card by its numeric id |
+| `get_card_by_key` | read | One card by its stable `key` (a card id is not a key: use `get_card`) |
 | `get_board` | read | A team's board (`teamId`; the first team's board if omitted), or every board with `team: "all"` |
 | `audit_board` | read | Problems across every board, as a list. You name the active columns (`activeColumns`) and, optionally, assignee spellings to fix (`assigneeVariants: {"from": "to"}`). See [The board audit](#the-board-audit). |
 | `export_board` | read | Every team, column, project and card, archived ones included, as one JSON document in a stable order |
@@ -57,7 +58,7 @@ The token comes from your environment, so it is not written into the file:
 | `apply_view` | read | The projects a saved view shows (by `id` or `name`), in its order |
 | `upsert_project` | write | Create, or update by `key` (`projectId` or `externalUrl`) |
 | `move_project` | write | Set impact and urgency (1–10), with an optional comment |
-| `upsert_card` | write | Create, or update the card matched by `externalUrl` (default) or, with `key: "key"`, by its own card key. Place it with `team` (name or id) and `column` (name), or a raw `card.columnId`. `card.rank`, `card.objective`, `card.blockedBy` (card ids), `card.constraintId` and `card.constraintRating` (`removes`, `eases`, `neutral`, `adds_load`, or null) are stored too. |
+| `upsert_card` | write | Create, or update the card matched by `externalUrl` (default), with `key: "key"` by its own card key, or with `key: "id"` by its numeric `card.id` (update only). Place it with `team` (name or id) and `column` (name), or a raw `card.columnId`. `card.rank`, `card.objective`, `card.blockedBy` (card ids), `card.constraintId` and `card.constraintRating` (`removes`, `eases`, `neutral`, `adds_load`, or null) are stored too. `card.outcome` is at most 500 characters, `card.nextStep` 1000. `card.decision` is `{options, recommendation?, confidence?, decidedOption?, decidedAt?}` or null. Columns differ by team: `get_board` lists a team's columns. |
 | `set_ranks` | write | Set many cards' `rank` in one call (`ranks: [{id, rank}]`, `rank` null clears it); all are written or none |
 | `move_card` | write | Move a card (by `id`, `key` or `externalUrl`) to a column on its own board, by name, and optionally record its project's status (`projectStatus`) |
 | `archive_card`, `restore_card` | write | Archive a card or bring it back |
@@ -160,6 +161,11 @@ exports of an unchanged board are identical, so a file kept in git shows only re
 
 Inputs are checked against the same limits the API enforces before anything is sent. An API error
 comes back as the tool result (`Northstar returned HTTP <status>: <message>`), never as a stack trace.
+
+A call that fails on the network is tried once more only when that can't change the outcome: any call
+whose connection was never made, and a read or keyed upsert that met a keep-alive connection the
+server had already closed. Other writes, such as adding a note, are not sent twice. A timeout is
+never retried.
 
 ## Tests
 

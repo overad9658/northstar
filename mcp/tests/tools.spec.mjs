@@ -51,7 +51,7 @@ test('every tool works against a running Northstar with a write token', async (t
   const { client, call } = await connect(t, { baseUrl, token: writeToken });
 
   const names = (await client.listTools()).tools.map((tool) => tool.name).sort();
-  assert.deepEqual(names, ['add_card_note', 'add_milestone', 'apply_view', 'archive_card', 'audit_board', 'decide_card', 'define_metric', 'export_board', 'export_progress', 'get_activity', 'get_board', 'get_card_by_key', 'get_metrics', 'get_needs_you', 'get_project', 'get_report', 'get_sequence', 'list_cards', 'list_constraints', 'list_milestones', 'list_projects', 'list_reports', 'list_teams', 'list_views', 'move_card', 'move_project', 'record_metrics', 'record_sequence_run', 'remove_metric', 'restore_card', 'set_constraint_stage', 'set_needs_you', 'set_ranks', 'set_sequence_design', 'set_team', 'status_export', 'upsert_card', 'upsert_constraint', 'upsert_project', 'upsert_report']);
+  assert.deepEqual(names, ['add_card_note', 'add_milestone', 'apply_view', 'archive_card', 'audit_board', 'decide_card', 'define_metric', 'export_board', 'export_progress', 'get_activity', 'get_board', 'get_card', 'get_card_by_key', 'get_metrics', 'get_needs_you', 'get_project', 'get_report', 'get_sequence', 'list_cards', 'list_constraints', 'list_milestones', 'list_projects', 'list_reports', 'list_teams', 'list_views', 'move_card', 'move_project', 'record_metrics', 'record_sequence_run', 'remove_metric', 'restore_card', 'set_constraint_stage', 'set_needs_you', 'set_ranks', 'set_sequence_design', 'set_team', 'status_export', 'upsert_card', 'upsert_constraint', 'upsert_project', 'upsert_report']);
 
   const team = await call('set_team', { name: 'Platform Ops', capacity: 4 });
   assert.equal(team.isError, false, team.text);
@@ -230,7 +230,7 @@ test('a read token keeps read tools and drops write tools after the first refusa
   assert.ok(['get_metrics', 'get_report', 'list_reports', 'list_milestones', 'get_needs_you', 'export_progress', 'get_sequence'].every((name) => names.includes(name)));
 
   const declared = await connect(t, { baseUrl, token: readToken, scope: 'read' });
-  assert.equal((await declared.client.listTools()).tools.length, 20);
+  assert.equal((await declared.client.listTools()).tools.length, 21);
 });
 
 test('a bad token is refused with the API status, and the token never appears in errors', async (t) => {
@@ -384,4 +384,49 @@ test('remove_metric removes a definition, keeps its readings, and repeating it c
   assert.deepEqual([left.value.defs, left.value.metrics.length], [[], 1]);
   assert.match((await call('remove_metric', { key: 'Not A Slug' })).text, /^Invalid input/);
   assert.ok((await call('get_activity', { limit: 20 })).value.items.some((item) => item.type === 'metric.removed'));
+});
+
+test('a card is read and updated by its numeric id, with limits and the decision shape named up front', async (t) => {
+  const { baseUrl, send, owner, token } = await startNorthstar(t);
+  await send('/api/kanban/columns', 'POST', { name: 'Backlog' }, owner);
+  const { client, call } = await connect(t, { baseUrl, token: await token('Card agent', 'write') });
+  const other = (await call('set_team', { name: 'Data Ops', capacity: 3 })).value;
+  for (const name of ['Backlog', 'Review']) await send(`/api/kanban/columns?teamId=${other.id}`, 'POST', { name }, owner);
+  const made = await call('upsert_card', { team: 'Data Ops', column: 'Backlog', card: { externalUrl: 'https://tracker.example/ID-1', title: 'By id' } });
+  const cardId = made.value.card.id;
+
+  // 1. upsert by id: no externalUrl needed, fields left out keep their values, the repeat changes nothing
+  const outcome = 'o'.repeat(500);
+  const updated = await call('upsert_card', { key: 'id', card: { id: cardId, outcome, nextStep: 'Wait for review' } });
+  assert.equal(updated.isError, false, updated.text);
+  assert.deepEqual([updated.value.created, updated.value.card.outcome, updated.value.card.title], [false, outcome, 'By id']);
+  assert.equal((await call('upsert_card', { key: 'id', card: { id: cardId, outcome, nextStep: 'Wait for review' } })).value.card.updatedAt, updated.value.card.updatedAt);
+  const placed = await call('upsert_card', { key: 'id', card: { id: cardId }, column: 'review' });
+  assert.equal(placed.value.card.columnName, 'Review', placed.text);
+  assert.match((await call('upsert_card', { key: 'id', card: { title: 'No id' } })).text, /give the numeric card id as card\.id/);
+  assert.match((await call('upsert_card', { key: 'id', card: { id: 999999, title: 'Ghost' } })).text, /HTTP 404/);
+  assert.match((await call('upsert_card', { key: 'id', card: { id: cardId }, team: 'Nobody', column: 'Review' })).text, /No team "Nobody"/);
+
+  // 2. get_card by id; get_card_by_key with a number says where to look
+  assert.equal((await call('get_card', { id: cardId })).value.nextStep, 'Wait for review');
+  assert.match((await call('get_card_by_key', { key: String(cardId) })).text, /For a card id, use get_card/);
+
+  // 3. limits are in the schema and refused before the call: outcome ≤500, nextStep ≤1000
+  assert.match((await call('upsert_card', { key: 'id', card: { id: cardId, outcome: 'o'.repeat(501) } })).text, /^Invalid input: arguments\.card\.outcome must be 0–500 characters/);
+  assert.match((await call('upsert_card', { key: 'id', card: { id: cardId, nextStep: 'n'.repeat(1001) } })).text, /arguments\.card\.nextStep must be 0–1000/);
+  assert.equal((await call('record_sequence_run', { skillVersion: 't', items: [{ id: cardId, rank: 1, outcome }] })).isError, false);
+
+  // 4. decision: a string is refused with the field named; the object shape works and null clears it
+  assert.match((await call('upsert_card', { key: 'id', card: { id: cardId, decision: 'open' } })).text, /arguments\.card\.decision must be an object/);
+  assert.match((await call('upsert_card', { key: 'id', card: { id: cardId, decision: { option: 'Ship' } } })).text, /decision\.options is required/);
+  const decided = await call('upsert_card', { key: 'id', card: { id: cardId, decision: { options: ['Merge', 'Wait'], recommendation: 'Merge', confidence: 80 } } });
+  assert.deepEqual(decided.value.card.decision.options, ['Merge', 'Wait'], decided.text);
+  assert.equal((await call('upsert_card', { key: 'id', card: { id: cardId, decision: decided.value.card.decision } })).isError, false, 'a stored decision round-trips');
+  assert.equal((await call('upsert_card', { key: 'id', card: { id: cardId, decision: null } })).value.card.decision, null);
+
+  // 5. column names differ by team: the descriptions say where to find them, the error lists them
+  const described = Object.fromEntries((await client.listTools()).tools.map((tool) => [tool.name, tool.description]));
+  for (const name of ['upsert_card', 'move_card', 'set_needs_you']) assert.match(described[name], /get_board with the teamId \(from list_teams\)/, name);
+  assert.match(described.upsert_card, /"options": \["Merge", "Wait"\]/);
+  assert.match((await call('move_card', { id: cardId, column: 'Needs review' })).text, /Data Ops has no column "Needs review"\. Its columns: Backlog, Review\./);
 });

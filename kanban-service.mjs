@@ -168,7 +168,7 @@ export function sequenceFields(input, current = {}) {
     rankReason: input?.rankReason === undefined ? (current.rankReason ?? '') : oneLine(input.rankReason, 'rankReason', 80),
     reasonFull: input?.reasonFull === undefined ? (current.reasonFull ?? '') : optionalText(input.reasonFull, 'reasonFull', 300),
     waitUntil: input?.waitUntil === undefined ? (current.waitUntil ?? null) : normalizeWaitUntil(input.waitUntil),
-    outcome: input?.outcome === undefined ? (current.outcome ?? '') : optionalText(input.outcome, 'outcome', 200),
+    outcome: input?.outcome === undefined ? (current.outcome ?? '') : optionalText(input.outcome, 'outcome', 500),
   };
 }
 

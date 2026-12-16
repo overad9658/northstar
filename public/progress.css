@@ -18,8 +18,8 @@
 .progress-settings { margin-left:auto; align-self:center; width:34px; height:34px; padding:0; border:1px solid var(--line); border-radius:9px; color:var(--muted); background:var(--white); font-size:16px; line-height:1; }
 .progress-settings:hover { color:var(--ink); }
 .progress-settings[hidden] { display:none; }
-/* The headline spans the top; the panel starts level with the first row of tiles and runs the
-   bands' full height, so the Z ends on its list. */
+/* The headline spans the top; the panel starts level with the first row of tiles and is as tall
+   as its list, so the Z ends on the list and not on an empty box. */
 .progress-grid {
   max-width:1380px; margin:0 auto; display:grid; gap:20px 28px;
   grid-template-columns:minmax(0,1fr) 300px;
@@ -27,7 +27,7 @@
 }
 .progress-headline { grid-area:headline; min-width:0; }
 .progress-headline:empty { display:none; }
-.progress-needs { grid-area:needs; align-self:stretch; display:grid; }
+.progress-needs { grid-area:needs; align-self:start; display:grid; }
 /* One grid for every band: each band is a column, and rows share one height so a row reads across. */
 .bands { grid-area:bands; min-width:0; display:grid; grid-template-columns:repeat(var(--bands, 3), minmax(0,1fr)); grid-auto-rows:1fr; column-gap:36px; row-gap:10px; }
 .focus { grid-area:focus; }
@@ -184,7 +184,6 @@
 /* Phone and narrow tablet: same order, stacked. Headline, waiting on you, bands, chart, reports. */
 @media (max-width:860px) {
   .progress-grid { grid-template-columns:minmax(0,1fr); grid-template-areas:"headline" "needs" "bands" "focus" "reports"; gap:18px; }
-  .progress-needs { align-self:start; }
   /* One column; a band is a group, and a wider gap separates the groups. */
   .bands { display:flex; flex-direction:column; gap:22px; }
   .band { display:grid; gap:8px; }

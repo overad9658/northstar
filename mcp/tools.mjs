@@ -13,6 +13,20 @@ const day = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', minLength: 10, 
 const slug = { type: 'string', pattern: '^[a-z0-9]+(?:[_-][a-z0-9]+)*$', minLength: 1, maxLength: 64 };
 const reading = object({ key: slug, value: { type: ['number', 'null'] }, note: text(500), rebuilt: { type: 'boolean' } }, ['key', 'value']);
 const bullet = object({ text: text(300, 1), metric_key: slug }, ['text']);
+const orNull = (schema) => ({ ...schema, type: [schema.type, 'null'] });
+// A card's decision, as the API stores it; null clears it.
+const decision = {
+  type: ['object', 'null'],
+  properties: {
+    options: { type: 'array', items: text(200, 1), minItems: 1, maxItems: 10 }, recommendation: orNull(text(200)),
+    confidence: { type: ['integer', 'null'], minimum: 0, maximum: 100 }, decidedOption: orNull(text(200)), decidedAt: orNull(text(64)),
+  },
+  required: ['options'],
+  additionalProperties: false,
+};
+// The card fields whose limits are worth refusing before the call; the API checks the rest.
+const card = { type: 'object', properties: { id, outcome: text(500), nextStep: text(1000), objective: text(300), decision } };
+const COLUMNS_HINT = 'Columns differ by team: get_board with the teamId (from list_teams) lists a team\'s column names.';
 
 // Every team's board, archived cards included: [{ team, columns, cards }].
 async function boards(api) {
@@ -62,13 +76,19 @@ export const tools = [
   },
   {
     name: 'get_card_by_key',
-    description: 'Get one kanban card by its own stable key (archived cards included).',
+    description: 'Get one kanban card by its own stable key (archived cards included). A card id is not a key: use get_card for that.',
     inputSchema: object({ key: text(120, 1) }, ['key']),
     async run(api, { key }) {
       const [card] = await api.request('GET', '/api/kanban/cards', { query: { key, archived: 'include' } });
-      if (!card) throw Object.assign(new Error('Card not found.'), { status: 404 });
+      if (!card) throw fail(404, /^\d+$/.test(key.trim()) ? `No card has the key "${key}". For a card id, use get_card.` : 'Card not found.');
       return card;
     },
+  },
+  {
+    name: 'get_card',
+    description: 'Get one kanban card by its numeric id (archived cards included).',
+    inputSchema: object({ id }, ['id']),
+    run: (api, { id: cardId }) => api.request('GET', `/api/kanban/cards/${cardId}`),
   },
   {
     name: 'get_board',
@@ -137,7 +157,7 @@ export const tools = [
     write: true,
     description: 'Create a project, or update the one whose key (projectId or externalUrl) matches. Repeating a call changes nothing.',
     inputSchema: object({ key: { type: 'string', enum: ['projectId', 'externalUrl'] }, project: { type: 'object' } }, ['key', 'project']),
-    run: (api, { key, project }) => api.request('PUT', '/api/projects/upsert', { query: { key }, body: project }),
+    run: (api, { key, project }) => api.request('PUT', '/api/projects/upsert', { query: { key }, body: project, idempotent: true }),
   },
   {
     name: 'move_project',
@@ -151,13 +171,25 @@ export const tools = [
   {
     name: 'upsert_card',
     write: true,
-    description: 'Create a kanban card, or update the one whose key matches: its externalUrl (default) or, with key="key", its own card key. Repeating a call changes nothing. Place it with team (name or id) and column (name), or a raw card.columnId; a new card needs both team and column, and a column the team lacks is an error. An existing card stays on its own team. card.rank (0–1000000, null clears) is its place in a sequence and survives column moves; card.position is not settable (the board assigns it). card.objective is short text (≤300); card.blockedBy is a list of other card ids and replaces the stored list. card.constraintId links the card to a constraint (null unlinks it); card.constraintRating is how the card bears on it: removes, eases, neutral or adds_load (null = not rated).',
-    inputSchema: object({ card: { type: 'object' }, key: { type: 'string', enum: ['externalUrl', 'key'] }, team: text(50, 1), column: text(80, 1) }, ['card']),
-    async run(api, { card, key, team, column }) {
-      if (team === undefined && column === undefined) return api.request('PUT', '/api/kanban/cards/upsert', { query: { key }, body: card });
-      if (card.columnId !== undefined) throw fail(400, 'Give the column by name or card.columnId, not both.');
-      const value = card[key === 'key' ? 'key' : 'externalUrl'];
-      const [existing] = value ? await api.request('GET', '/api/kanban/cards', { query: { [key === 'key' ? 'key' : 'externalUrl']: value, archived: 'include' } }) : [];
+    description: 'Create a kanban card, or update the one whose key matches: its externalUrl (default), with key="key" its own card key, or with key="id" its numeric card.id (update only; an unknown id is an error). Repeating a call changes nothing. Place it with team (name or id) and column (name), or a raw card.columnId; a new card needs both team and column, and a column the team lacks is an error. ' + COLUMNS_HINT + ' An existing card stays on its own team. Fields left out keep their values. card.rank (0–1000000, null clears) is its place in a sequence and survives column moves; card.position is not settable (the board assigns it). card.objective is short text (≤300), card.nextStep ≤1000, card.outcome (what its chain reaches) ≤500. card.blockedBy is a list of other card ids and replaces the stored list. card.constraintId links the card to a constraint (null unlinks it); card.constraintRating is how the card bears on it: removes, eases, neutral or adds_load (null = not rated). card.decision is an object or null (null clears it): {options: 1–10 distinct texts ≤200, recommendation?: one of the options, confidence?: 0–100, decidedOption?: one of the options, decidedAt?: ISO time}, e.g. {"options": ["Merge", "Wait"], "recommendation": "Merge", "confidence": 80}. list_cards with decision="open" finds cards whose decision is not decided yet.',
+    inputSchema: object({ card, key: { type: 'string', enum: ['externalUrl', 'key', 'id'] }, team: text(50, 1), column: text(80, 1) }, ['card']),
+    async run(api, { card: input, key, team, column }) {
+      const byId = key === 'id';
+      if (byId && input.id === undefined) throw fail(400, 'With key "id", give the numeric card id as card.id.');
+      const { id: cardId, ...fields } = input;
+      const body = byId ? fields : input;
+      // By id there is nothing to create: the card's own endpoint updates it, or 404s.
+      const write = (value) => (byId
+        ? api.request('PUT', `/api/kanban/cards/${cardId}`, { body: value, idempotent: true }).then((updated) => ({ created: false, card: updated }))
+        : api.request('PUT', '/api/kanban/cards/upsert', { query: { key }, body: value, idempotent: true }));
+      if (team === undefined && column === undefined) return write(body);
+      if (body.columnId !== undefined) throw fail(400, 'Give the column by name or card.columnId, not both.');
+      let existing;
+      if (byId) existing = await api.request('GET', `/api/kanban/cards/${cardId}`);
+      else {
+        const value = body[key === 'key' ? 'key' : 'externalUrl'];
+        [existing] = value ? await api.request('GET', '/api/kanban/cards', { query: { [key === 'key' ? 'key' : 'externalUrl']: value, archived: 'include' } }) : [];
+      }
       const teams = await api.request('GET', '/api/teams');
       const target = team !== undefined ? resolveTeam(teams, team) : teams.find((item) => item.id === existing?.teamId);
       if (!target) throw fail(400, 'Name the team for a new card.');
@@ -166,17 +198,17 @@ export const tools = [
       }
       if (column === undefined) {
         if (!existing) throw fail(400, 'Name the column for a new card.');
-        return api.request('PUT', '/api/kanban/cards/upsert', { query: { key }, body: card });
+        return write(body);
       }
       const { columns } = await api.request('GET', '/api/kanban', { query: { teamId: target.id } });
       const columnId = resolveColumn(columns, column, target.name).id;
-      return api.request('PUT', '/api/kanban/cards/upsert', { query: { key }, body: { ...card, columnId } });
+      return write({ ...body, columnId });
     },
   },
   {
     name: 'move_card',
     write: true,
-    description: 'Move a card (by id, key or externalUrl) to a column on its own board, by name. With projectStatus, its project gets a dated "Status YYYY-MM-DD: text" line in its description (replacing an older one). A Scheduled project goes Active when the column is not a backlog column (backlogColumns, default ["Backlog"]); an idea stays an idea. project (a projectId) names the project when the card links none or links another.',
+    description: 'Move a card (by id, key or externalUrl) to a column on its own board, by name. ' + COLUMNS_HINT + ' With projectStatus, its project gets a dated "Status YYYY-MM-DD: text" line in its description (replacing an older one). A Scheduled project goes Active when the column is not a backlog column (backlogColumns, default ["Backlog"]); an idea stays an idea. project (a projectId) names the project when the card links none or links another.',
     inputSchema: object({
       id, key: text(120, 1), externalUrl: text(2048, 1), column: text(80, 1), projectStatus: text(300, 1), project: text(16, 1),
       backlogColumns: names(20),
@@ -221,13 +253,13 @@ export const tools = [
   {
     name: 'record_sequence_run',
     write: true,
-    description: 'Record one sequencing pass: every listed card gets its rank and reasons in one transaction, and the run is stored so the next pass shows what moved. items: [{id, rank, rankReason?, reasonFull?, waitUntil?, outcome?}]. rank null leaves a card out of the order (listed for its owner). rankReason is one line (≤80), reasonFull ≤300, waitUntil an ISO time before which the card waits on the clock, outcome what its chain reaches (≤200). Fields left out keep their values. scores: {refuted?, coverage?, violations?, obsolete?} as numbers. A bad item or a card you cannot edit fails the whole run.',
+    description: 'Record one sequencing pass: every listed card gets its rank and reasons in one transaction, and the run is stored so the next pass shows what moved. items: [{id, rank, rankReason?, reasonFull?, waitUntil?, outcome?}]. rank null leaves a card out of the order (listed for its owner). rankReason is one line (≤80), reasonFull ≤300, waitUntil an ISO time before which the card waits on the clock, outcome what its chain reaches (≤500). Fields left out keep their values. scores: {refuted?, coverage?, violations?, obsolete?} as numbers. A bad item or a card you cannot edit fails the whole run.',
     inputSchema: object({
       skillVersion: text(40, 1),
       scores: object({ refuted: { type: 'number' }, coverage: { type: 'number' }, violations: { type: 'number' }, obsolete: { type: 'number' } }),
       items: { type: 'array', minItems: 1, maxItems: 1000, items: object({
         id, rank: { type: ['integer', 'null'], minimum: 0, maximum: 1_000_000 }, rankReason: text(80), reasonFull: text(300),
-        waitUntil: { type: ['string', 'null'], maxLength: 40 }, outcome: text(200),
+        waitUntil: { type: ['string', 'null'], maxLength: 40 }, outcome: text(500),
       }, ['id', 'rank']) },
     }, ['skillVersion', 'items']),
     run: (api, body) => api.request('POST', '/api/sequence/runs', { body }),
@@ -262,7 +294,7 @@ export const tools = [
     }),
     run: (api, body) => {
       if (body.id === undefined && body.name === undefined) throw fail(400, 'Name the constraint by id or name.');
-      return api.request('PUT', '/api/constraints/upsert', { body });
+      return api.request('PUT', '/api/constraints/upsert', { body, idempotent: true });
     },
   },
   {
@@ -339,7 +371,7 @@ export const tools = [
       band: { type: 'string', enum: ['momentum', 'health', 'trust'] }, question: text(120), startsWhen: text(120), hidden: { type: 'boolean' },
       position: { type: 'integer', minimum: 0, maximum: 9999 }, description: text(500),
     }, ['key']),
-    run: (api, { key, ...def }) => api.request('PUT', `/api/progress/metric-defs/${encodeURIComponent(key)}`, { body: def }),
+    run: (api, { key, ...def }) => api.request('PUT', `/api/progress/metric-defs/${encodeURIComponent(key)}`, { body: def, idempotent: true }),
   },
   {
     name: 'remove_metric',
@@ -348,7 +380,7 @@ export const tools = [
     inputSchema: object({ key: slug }, ['key']),
     async run(api, { key }) {
       try {
-        return await api.request('DELETE', `/api/progress/metric-defs/${encodeURIComponent(key)}`);
+        return await api.request('DELETE', `/api/progress/metric-defs/${encodeURIComponent(key)}`, { idempotent: true });
       } catch (error) {
         if (error.status === 404) return { removed: false, key };
         throw error;
@@ -372,7 +404,7 @@ export const tools = [
     write: true,
     description: "Create or replace the report for a date (YYYY-MM-DD) as Markdown. bullets [{text, metric_key?}] are the day's short explanations; a bullet that names a metric links to its tile. Bullets left out keep the stored ones. Repeating a call changes nothing.",
     inputSchema: object({ date: day, markdown: text(200000, 1), bullets: { type: 'array', items: bullet, maxItems: 50 } }, ['date', 'markdown']),
-    run: (api, { date, ...body }) => api.request('PUT', `/api/progress/reports/${date}`, { body }),
+    run: (api, { date, ...body }) => api.request('PUT', `/api/progress/reports/${date}`, { body, idempotent: true }),
   },
   {
     name: 'get_report',
@@ -402,7 +434,7 @@ export const tools = [
   {
     name: 'set_needs_you',
     write: true,
-    description: 'Choose the board column whose cards the progress page lists under "Needs you": team (name or id) and column (name).',
+    description: 'Choose the board column whose cards the progress page lists under "Needs you": team (name or id) and column (name). ' + COLUMNS_HINT,
     inputSchema: object({ team: text(50, 1), column: text(80, 1) }, ['team', 'column']),
     async run(api, { team, column }) {
       const target = resolveTeam(await api.request('GET', '/api/teams'), team);

@@ -61,8 +61,8 @@ date, the value and the note. A table with the same numbers is one click away.
 
 ## 5. What do I do now? Waiting on you
 
-The panel starts level with the first row of tiles and runs the height of the bands, so the Z
-ends on its list. It lists the first three cards of one board column and links to the board.
+The panel starts level with the first row of tiles and is as tall as its list, however many
+rows of tiles there are, so the Z ends on its list. It lists the first three cards of one board column and links to the board.
 The headline already gives the count, so the panel repeats neither the count nor a title. An
 admin chooses the column with the settings button beside the page title. The panel's rule and
 the status dot are the only places that use the accent color.
