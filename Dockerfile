@@ -16,7 +16,10 @@ LABEL org.opencontainers.image.source="https://github.com/overad9658/northstar" 
 WORKDIR /app
 ENV NODE_ENV=production DATA_DIR=/data PORT=3000
 
-RUN apk upgrade --no-cache \
+# CI changes this value on each attempt so the package upgrade cannot use an old cached layer.
+ARG APK_REFRESH
+RUN : "$APK_REFRESH" \
+    && apk upgrade --no-cache \
     && apk add --no-cache libstdc++ \
     && addgroup -g 1000 node \
     && adduser -u 1000 -G node -s /bin/sh -D node

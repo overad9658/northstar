@@ -76,6 +76,8 @@ jobs:
           platforms: linux/amd64
           load: true
           tags: northstar:structure-test
+          build-args: |
+            APK_REFRESH=${{ github.run_id }}-${{ github.run_attempt }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -115,5 +117,7 @@ jobs:
           labels: ${{ steps.metadata.outputs.labels }}
           annotations: |
             index:org.opencontainers.image.description=Northstar: a lightweight, persistent priority matrix for engineering portfolios.
+          build-args: |
+            APK_REFRESH=${{ github.run_id }}-${{ github.run_attempt }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
