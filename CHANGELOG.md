@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.1](https://github.com/overad9658/northstar/compare/v1.6.0...v1.6.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* docker build ([b1087e6](https://github.com/overad9658/northstar/commit/b1087e675ee592d45472f607d8e050325719e276))
+
 ## [1.6.0](https://github.com/overad9658/northstar/compare/v1.5.0...v1.6.0) (2026-12-16)
 
 
