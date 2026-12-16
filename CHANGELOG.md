@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.0](https://github.com/overad9658/northstar/compare/v1.5.0...v1.6.0) (2026-12-16)
+
+
+### Features
+
+* sync fork ([194cfc0](https://github.com/overad9658/northstar/commit/194cfc0e5ffbea2ac0f6256652c3b133e26e249b))
+
 ## [1.5.0](https://github.com/overad9658/northstar/compare/v1.4.3...v1.5.0) (2026-11-11)
 
 
