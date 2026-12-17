@@ -21,6 +21,7 @@ if (header && actions && !header.querySelector('.app-menu')) {
   if (user) {
     panel.innerHTML = item('/', '◇', 'Priority matrix', 'Portfolio and project priorities')
       + (user.id ? item('/todos.html', '✓', 'My to-do list', 'Private tasks, just for you') : '')
+      + (user.id ? item('/notes.html', '✎', 'My notes', 'Search your private notes') : '')
       + item('/kanban.html', '▦', 'Kanban board', 'General tasks and project work')
       + item('/progress.html', '↗', 'Progress', 'Daily numbers and reports')
       + item('/sequence.html', '≡', 'Sequence', 'What happens next, and who does it')

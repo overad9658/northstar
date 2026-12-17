@@ -8,6 +8,11 @@ from admins and API tokens, and persist across sign-ins. Personal tasks are excl
 shared portfolio backups, activity feeds, and boards. This page requires a real account
 and is unavailable with `AUTH_DISABLED=true`.
 
+Use **Menu → My notes** to write private Markdown notes. Save with **Ctrl+S** or
+**⌘S** and search saved titles and text as you type. Search runs in your browser.
+Like personal tasks, notes require a signed-in account and are excluded from
+shared backups, activity feeds, and API token access.
+
 ## Screenshots
 
 <p align="center">

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>My notes — Northstar</title>
+    <link rel="icon" href="/favicon.svg">
+    <script src="/theme.js"></script>
+    <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/notes.css">
+    <script src="/notes.js" type="module"></script>
+    <script src="/main-menu.js" type="module"></script>
+  </head>
+  <body>
+    <main class="app-shell team-settings-shell notes-shell">
+      <header class="topbar">
+        <a class="brand" href="/" aria-label="Northstar home"><span class="brand-mark">N</span><span>Northstar</span></a>
+        <div class="topbar-actions"><button class="theme-toggle" data-theme-toggle type="button" aria-label="Switch to dark mode" aria-pressed="false"><span class="theme-icon-light" aria-hidden="true">☀</span><span class="theme-icon-dark" aria-hidden="true">☾</span></button></div>
+      </header>
+      <section class="settings-intro">
+        <p class="eyebrow">Personal workspace</p>
+        <h1>My notes</h1>
+        <p class="subtitle">Only you can see these notes.</p>
+      </section>
+      <p class="form-error" role="alert" id="error"></p>
+      <section id="workspace" aria-label="Notes" hidden>
+        <aside>
+          <button class="button primary" id="new">+ New note</button>
+          <input type="search" placeholder="Search titles and text" aria-label="Search notes" id="search" autocomplete="off">
+          <p id="count" role="status"></p>
+          <div id="results"></div>
+        </aside>
+        <form id="editor" autocomplete="off">
+          <div class="note-tools">
+            <button class="button secondary" type="button" id="preview" aria-pressed="false">Preview</button>
+            <span role="status" id="status"></span>
+            <button class="text-danger" type="button" id="delete">Delete</button>
+            <button class="button primary" title="Save (Ctrl or ⌘ + S)" id="save">Save</button>
+          </div>
+          <input id="title" aria-label="Note title" required maxlength="200" placeholder="Untitled note">
+          <textarea id="body" aria-label="Note text" maxlength="50000" placeholder="Start writing… Use Markdown for headings, lists and bold text."></textarea>
+          <article id="rendered" hidden></article>
+        </form>
+      </section>
+    </main>
+  </body>
+</html>

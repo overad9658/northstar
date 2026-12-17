@@ -16,6 +16,7 @@ import { ConstraintError, createConstraintService } from './constraint-service.m
 import { ActivityError, createActivityService } from './activity-service.mjs';
 import { createEventsService } from './events-service.mjs';
 import { createFailureLimiter, positiveInteger } from './rate-limit.mjs';
+import { createNoteService } from './note-service.mjs';
 import { createTodoService } from './todo-service.mjs';
 import { createOkrService, OkrError } from './okr-service.mjs';
 import { readFile } from 'node:fs/promises';
@@ -28,7 +29,7 @@ const DOCS = Object.freeze({
 
 // Lookup filters from the query string; absent parameters are left out.
 // Requests that never change projects, the board or teams; every other committed write is published.
-const UNPUBLISHED_PATHS = ['/api/auth/', '/api/users', '/api/admin/', '/api/api-token', '/api/events', '/api/todos', '/api/progress'];
+const UNPUBLISHED_PATHS = ['/api/auth/', '/api/users', '/api/admin/', '/api/api-token', '/api/events', '/api/todos', '/api/notes', '/api/progress'];
 const isPublishedWrite = (req, res, url) => !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && res.statusCode < 300
   && !UNPUBLISHED_PATHS.some((path) => url.pathname.startsWith(path));
 
@@ -52,6 +53,7 @@ export function createApi(db, { apiToken = process.env.API_TOKEN, tokenFailuresP
   const progress = createProgressService(db);
   const sequence = createSequenceService(db, kanban);
   const constraints = createConstraintService(db);
+  const notes = createNoteService(db);
   const todos = createTodoService(db);
   const okrs = createOkrService(db);
   const activity = createActivityService(db);
@@ -67,26 +69,32 @@ export function createApi(db, { apiToken = process.env.API_TOKEN, tokenFailuresP
 
   async function handle(req, res, url) {
     try {
-      if (url.pathname === '/todos.html') {
+      if (url.pathname === '/todos.html' || url.pathname === '/notes.html') {
         res.setHeader('cache-control', 'no-store');
         if (auth.disabled || !auth.userForRequest(req)) {
-          res.writeHead(302, { location: '/login.html?returnTo=%2Ftodos.html' });
+          res.writeHead(302, { location: `/login.html?returnTo=${encodeURIComponent(url.pathname)}` });
           res.end();
           return true;
         }
         return false;
       }
-      if (url.pathname === '/api/todos' || url.pathname.startsWith('/api/todos/')) {
+      const personal = url.pathname.match(/^\/api\/(todos|notes)(?:\/(.*))?$/);
+      if (personal) {
+        const service = personal[1] === 'notes' ? notes : todos;
         res.setHeader('cache-control', 'no-store');
         const user = requireUser(req);
-        if (auth.disabled || !user.id) throw new AuthError(401, 'Sign in to use your personal to-do list.');
-        const match = url.pathname.match(/^\/api\/todos(?:\/([A-Za-z0-9-]+))?$/);
-        if (!match) return json(res, 404, { error: 'To-do not found.' }), true;
-        const id = match[1];
-        if (req.method === 'GET' && !id) return json(res, 200, todos.list(user.id)), true;
-        if (req.method === 'POST' && !id) return json(res, 201, todos.create(user.id, await readJson(req))), true;
-        if (req.method === 'PUT' && id) return json(res, 200, todos.update(user.id, id, await readJson(req))), true;
-        if (req.method === 'DELETE' && id) { todos.delete(user.id, id); res.writeHead(204); res.end(); return true; }
+        if (auth.disabled || !user.id) throw new AuthError(401, 'Sign in to use your personal workspace.');
+        // A draft in an old tab must never be saved to a newly signed-in account.
+        if (service === notes && req.headers['x-notes-owner'] && req.headers['x-notes-owner'] !== String(user.id)) {
+          throw new AuthError(409, 'Account changed. Reload your notes.');
+        }
+        const limit = service === notes ? 310_000 : undefined;
+        const id = personal[2];
+        if (id !== undefined && !/^[A-Za-z0-9-]+$/.test(id)) return json(res, 404, { error: 'Not found.' }), true;
+        if (req.method === 'GET' && !id) return json(res, 200, service.list(user.id)), true;
+        if (req.method === 'POST' && !id) return json(res, 201, service.create(user.id, await readJson(req, limit))), true;
+        if (req.method === 'PUT' && id) return json(res, 200, service.update(user.id, id, await readJson(req, limit))), true;
+        if (req.method === 'DELETE' && id) { service.delete(user.id, id); res.writeHead(204); res.end(); return true; }
         return json(res, 405, { error: 'Method not allowed.' }), true;
       }
       // Too many unknown bearer tokens from one address within a minute locks that address out of token auth.
