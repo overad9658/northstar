@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.7.0](https://github.com/overad9658/northstar/compare/v1.6.1...v1.7.0) (2026-12-17)
+
+
+### Features
+
+* add notes pages ([4f0a779](https://github.com/overad9658/northstar/commit/4f0a7796d4b7d70f514ef004c294124dc36ee281))
+
 ## [1.6.1](https://github.com/overad9658/northstar/compare/v1.6.0...v1.6.1) (2026-12-16)
 
 
