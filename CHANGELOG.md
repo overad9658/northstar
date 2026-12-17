@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.7.1](https://github.com/overad9658/northstar/compare/v1.7.0...v1.7.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* add iOS icon ([4240a86](https://github.com/overad9658/northstar/commit/4240a86c63733c7e0705105e90b73978609e0e98))
+
 ## [1.7.0](https://github.com/overad9658/northstar/compare/v1.6.1...v1.7.0) (2026-12-17)
 
 
