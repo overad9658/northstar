@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.8.0](https://github.com/overad9658/northstar/compare/v1.7.1...v1.8.0) (2026-12-18)
+
+
+### Features
+
+* add team ownership ([8cc9b62](https://github.com/overad9658/northstar/commit/8cc9b62165d2306d69554dc5598e7544ae8817ee))
+
 ## [1.7.1](https://github.com/overad9658/northstar/compare/v1.7.0...v1.7.1) (2026-12-17)
 
 
