@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.8.1](https://github.com/overad9658/northstar/compare/v1.8.0...v1.8.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* notes page width ([3b45ea2](https://github.com/overad9658/northstar/commit/3b45ea2f730b04333304f7f5ded0e911c4e35349))
+
 ## [1.8.0](https://github.com/overad9658/northstar/compare/v1.7.1...v1.8.0) (2026-12-18)
 
 
