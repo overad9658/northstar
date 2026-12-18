@@ -47,6 +47,8 @@ Completed projects include a retrospective area for recording outcomes, lessons 
 
 Use the **Teams** configuration page to add teams, rename them, and set a whole-person capacity for each one. Assign people from that capacity to projects. Northstar totals available capacity across all teams by default and recalculates it for the teams selected on the portfolio page; completed and archived projects do not consume capacity. Planning rooms show the project’s current matrix position as a baseline before the team’s votes are revealed.
 
+Each team also has an **Ownership** register for tools, processes, applications, services, and other responsibilities. Add a name, contact, description, and documentation link; search across registers or filter by type. Admins and the team’s managers can edit or remove items. Use **Edit / transfer** to change the owning team; transfers require management access to both teams. Read-only users can view ownership. Transfer or remove ownership items before deleting a team. Ownership is included in JSON backups.
+
 Northstar prevents project allocations from exceeding their responsible team’s capacity and prevents a team’s capacity from being lowered below its current assignments.
 
 Use **Data** in the header to export a complete JSON backup or restore one later. Backups include projects, capacity, movement history, retrospectives, planning-room data, kanban columns, cards, tags, notes, and column history, progress metrics, reports and milestones, and the constraint register with its history. A separate CSV status export includes only current Active and Blocked projects for concise reporting. Restoring validates the file before atomically replacing the current portfolio, so a failed restore leaves existing data unchanged.

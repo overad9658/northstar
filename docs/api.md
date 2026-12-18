@@ -198,14 +198,26 @@ curl "http://localhost:3000/api/projects?f.status=Blocked&f.team=Platform&sort=s
 
 | Method | Path | Auth | Purpose |
 | --- | --- | --- | --- |
-| `GET` | `/api/teams` | token endpoint | List teams with their capacity, card and member counts (`cardCount` includes archived cards; `boardCardCount` is the unarchived cards on the board). |
+| `GET` | `/api/teams` | token endpoint | List teams with their capacity, card, member, and ownership counts (`ownershipCount`; `cardCount` includes archived cards; `boardCardCount` is the unarchived cards on the board). |
 | `POST` | `/api/teams` | token endpoint (admin) | Create a team: `{ "name", "capacity" }`. |
 | `PUT` | `/api/teams/:id` | token endpoint (admin or the team's manager) | Rename or resize a team. |
-| `DELETE` | `/api/teams/:id` | token endpoint (admin) | Delete a team with no projects or cards. |
+| `DELETE` | `/api/teams/:id` | token endpoint (admin) | Delete a team with no projects, cards, or ownership items. |
 | `GET` | `/api/teams/:id/members` | session | List a team's members. |
 | `POST`, `DELETE` | `/api/teams/:id/members[/:userId]` | admin or the team's manager (session) | Add `{ "userId" }` or remove a member. |
+| `GET` | `/api/teams/:id/ownership` | token endpoint | List ownership items for a team. |
+| `POST` | `/api/teams/:id/ownership` | token endpoint (admin or the team's manager) | Create an ownership item. |
+| `PUT` | `/api/teams/:id/ownership/:itemId` | token endpoint (admin or the team's manager) | Update an item or transfer it using `teamId`; transfers require management access to both teams. |
+| `DELETE` | `/api/teams/:id/ownership/:itemId` | token endpoint (admin or the team's manager) | Remove an ownership item. |
 | `GET` | `/api/capacity` | token endpoint | `{ "total", "occupied", "available" }`. |
 | `PUT` | `/api/capacity` | token endpoint | Set total capacity: `{ "total" }` (not below what is assigned). |
+
+Ownership items accept `name` (required, 1–120 characters), `type` (`Tool`, `Process`,
+`Application`, `Service`, or `Other`; defaults to `Tool`), `contact` (up to 200 characters),
+`description` (up to 4,000 characters), and `url` (an HTTP/HTTPS documentation URL up to 2,000
+characters). Optional text fields default to empty. Updates preserve omitted fields and allow
+`teamId` to transfer ownership. Responses include `id`, `teamId`, the item fields, `createdAt`,
+and `updatedAt`. Items are scoped to their team; a mismatched item/team returns 404. JSON
+backups include `teamOwnership`; older backups without this collection restore an empty register.
 
 ```sh
 curl http://localhost:3000/api/capacity -H "Authorization: Bearer $TOKEN"

@@ -26,7 +26,7 @@ if (header && actions && !header.querySelector('.app-menu')) {
       + item('/progress.html', '↗', 'Progress', 'Daily numbers and reports')
       + item('/sequence.html', '≡', 'Sequence', 'What happens next, and who does it')
       + item('/okrs.html', '◎', 'OKRs', 'Objectives, results, and linked work')
-      + item('/teams.html', '◎', 'Teams', 'View capacity')
+      + item('/teams.html', '◎', 'Teams', 'Capacity and ownership')
       + item('/docs.html', '?', 'Docs', 'API and MCP reference')
       + (user.role === 'admin' ? item('/users.html', '♙', 'Users', 'Manage access and roles')
         + item('/sso.html', '⌘', 'Single sign-on', 'Configure SAML and OIDC')

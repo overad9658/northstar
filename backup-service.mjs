@@ -35,6 +35,7 @@ function validateBackupDocument(input) {
   if (input.teams !== undefined && (!Array.isArray(input.teams) || input.teams.length > 10_000)) {
     throw new Error('The backup contains invalid team records.');
   }
+  if (input.teamOwnership !== undefined && (!Array.isArray(input.teamOwnership) || input.teamOwnership.length > 100_000)) throw new Error('The backup contains invalid team ownership records.');
   if (input.teamMembers !== undefined && (!Array.isArray(input.teamMembers) || input.teamMembers.length > 100_000)) throw new Error('The backup contains invalid team members.');
   if (input.kanbanColumns !== undefined && (!Array.isArray(input.kanbanColumns) || input.kanbanColumns.length > 10_000)) throw new Error('The backup contains invalid kanban columns.');
   if (input.kanbanCards !== undefined && (!Array.isArray(input.kanbanCards) || input.kanbanCards.length > 100_000)) throw new Error('The backup contains invalid kanban cards.');
@@ -54,12 +55,13 @@ function validateBackupDocument(input) {
   if (!Number.isInteger(totalCapacity) || totalCapacity < 0 || totalCapacity > 9999) {
     throw new Error('The backup contains an invalid team capacity.');
   }
-  return { ...input, teams: input.teams || [], teamMembers: input.teamMembers || [], kanbanColumns: input.kanbanColumns || [], kanbanCards: input.kanbanCards || [], kanbanCardNotes: input.kanbanCardNotes || [], kanbanCardHistory: input.kanbanCardHistory || [], kanbanCardTags: input.kanbanCardTags || [], kanbanCardBlockers: input.kanbanCardBlockers || [], projectChanges: input.projectChanges || [], cardChanges: input.cardChanges || [], okrObjectives: input.okrObjectives || [], okrKeyResults: input.okrKeyResults || [], okrProjectLinks: input.okrProjectLinks || [], okrTaskLinks: input.okrTaskLinks || [], totalCapacity };
+  return { ...input, teams: input.teams || [], teamMembers: input.teamMembers || [], teamOwnership: input.teamOwnership || [], kanbanColumns: input.kanbanColumns || [], kanbanCards: input.kanbanCards || [], kanbanCardNotes: input.kanbanCardNotes || [], kanbanCardHistory: input.kanbanCardHistory || [], kanbanCardTags: input.kanbanCardTags || [], kanbanCardBlockers: input.kanbanCardBlockers || [], projectChanges: input.projectChanges || [], cardChanges: input.cardChanges || [], okrObjectives: input.okrObjectives || [], okrKeyResults: input.okrKeyResults || [], okrProjectLinks: input.okrProjectLinks || [], okrTaskLinks: input.okrTaskLinks || [], totalCapacity };
 }
 
 function prepareRestoreStatements(db) {
   return {
     team: db.prepare('INSERT INTO teams (id, name, capacity, created_at, updated_at) VALUES (?, ?, ?, ?, ?)'),
+    ownership: db.prepare('INSERT INTO team_ownership (id, team_id, name, type, description, contact, url, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'),
     member: db.prepare('INSERT INTO team_members (team_id, user_id) VALUES (?, ?)'),
     project: db.prepare(`
       INSERT INTO projects (id, project_id, external_url, name, description, retrospective, blocked_note, archive_note, restore_note, team, status, schedule_stage, capacity, archived, hidden_from_read_only, impact, urgency, confidence, effort, created_at, updated_at)
@@ -121,6 +123,9 @@ function insertBackupRows(db, backup) {
     if (!teams.length) teams.push({ name: 'Platform', occupied: 0 });
     const occupied = teams.reduce((sum, team) => sum + team.occupied, 0);
     teams.forEach((team, index) => insert.team.run(null, team.name, team.occupied + (index === 0 ? Math.max(0, backup.totalCapacity - occupied) : 0), new Date().toISOString(), new Date().toISOString()));
+  }
+  for (const row of backup.teamOwnership) {
+    insert.ownership.run(row.id, row.team_id, row.name, row.type, row.description, row.contact, row.url, row.created_at, row.updated_at);
   }
   for (const row of backup.teamMembers) {
     if (db.prepare('SELECT 1 FROM teams WHERE id = ?').get(row.team_id) && db.prepare('SELECT 1 FROM users WHERE id = ?').get(row.user_id)) insert.member.run(row.team_id, row.user_id);
@@ -198,6 +203,7 @@ export function createBackupService(db) {
         exportedAt: new Date().toISOString(),
         settings: { totalCapacity: db.prepare('SELECT COALESCE(SUM(capacity), 0) AS total FROM teams').get().total },
         teams: db.prepare('SELECT * FROM teams ORDER BY name COLLATE NOCASE').all(),
+        teamOwnership: db.prepare('SELECT * FROM team_ownership ORDER BY id').all(),
         teamMembers: db.prepare('SELECT * FROM team_members ORDER BY team_id, user_id').all(),
         projects: db.prepare('SELECT * FROM projects ORDER BY id').all(),
         projectMoves: db.prepare('SELECT * FROM project_moves ORDER BY id').all(),
@@ -251,12 +257,13 @@ export function createBackupService(db) {
             DELETE FROM planning_sessions;
             DELETE FROM project_moves;
             DELETE FROM projects;
+            DELETE FROM team_ownership;
             DELETE FROM teams;
           `);
           const progressTables = Object.entries(PROGRESS_COLLECTIONS).filter(([collection]) => backup[collection] !== undefined).map(([, { table }]) => table);
           for (const table of progressTables) db.exec(`DELETE FROM ${table}`);
           if (db.dialect !== 'postgres' && progressTables.length) db.exec(`DELETE FROM sqlite_sequence WHERE name IN (${progressTables.map((table) => `'${table}'`).join(', ')})`);
-          if (db.dialect !== 'postgres') db.exec("DELETE FROM sqlite_sequence WHERE name IN ('projects', 'teams', 'project_moves', 'planning_sessions', 'planning_votes', 'kanban_columns', 'kanban_cards', 'kanban_card_notes', 'kanban_card_history', 'project_changes', 'card_changes', 'okr_objectives', 'okr_key_results')");
+          if (db.dialect !== 'postgres') db.exec("DELETE FROM sqlite_sequence WHERE name IN ('projects', 'teams', 'team_ownership', 'project_moves', 'planning_sessions', 'planning_votes', 'kanban_columns', 'kanban_cards', 'kanban_card_notes', 'kanban_card_history', 'project_changes', 'card_changes', 'okr_objectives', 'okr_key_results')");
           db.prepare('UPDATE portfolio_settings SET total_capacity = ? WHERE id = 1').run(backup.totalCapacity);
           insertBackupRows(db, backup);
           db.prepare('UPDATE portfolio_settings SET total_capacity = (SELECT COALESCE(SUM(capacity), 0) FROM teams) WHERE id = 1').run();

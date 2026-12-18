@@ -24,6 +24,7 @@ export function createTeamService(db) {
         COUNT(CASE WHEN ${visible} THEN p.id END) AS projectCount,
         (SELECT COUNT(*) FROM kanban_cards c WHERE c.team_id = t.id) AS cardCount,
         (SELECT COUNT(*) FROM kanban_cards c WHERE c.team_id = t.id AND c.archived = 0) AS boardCardCount,
+        (SELECT COUNT(*) FROM team_ownership o WHERE o.team_id = t.id) AS ownershipCount,
         (SELECT COUNT(*) FROM team_members m WHERE m.team_id = t.id) AS memberCount,
         t.capacity - COALESCE(SUM(CASE WHEN ${visible} AND p.archived = 0 AND p.status != 'Complete' THEN p.capacity ELSE 0 END), 0) AS available
       FROM teams t LEFT JOIN projects p ON p.team = t.name COLLATE NOCASE
@@ -90,6 +91,7 @@ export function createTeamService(db) {
       const projects = db.prepare('SELECT COUNT(*) AS count FROM projects WHERE team = ? COLLATE NOCASE').get(team.name).count;
       if (projects) throw new ProjectError(409, `${team.name} cannot be deleted while it has projects.`);
       if (db.prepare('SELECT COUNT(*) AS count FROM kanban_cards WHERE team_id = ?').get(id).count) throw new ProjectError(409, 'Delete this team’s kanban cards before deleting the team.');
+      if (db.prepare('SELECT 1 FROM team_ownership WHERE team_id = ? LIMIT 1').get(id)) throw new ProjectError(409, 'Transfer or delete this team’s ownership items before deleting the team.');
       if (db.prepare('SELECT COUNT(*) AS count FROM teams').get().count === 1) throw new ProjectError(409, 'At least one team must remain configured.');
       db.prepare('DELETE FROM teams WHERE id = ?').run(id);
     },

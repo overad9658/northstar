@@ -5,6 +5,7 @@ import { json, readJson } from './http-utils.mjs';
 import { createPlanningService, PlanningError } from './planning-service.mjs';
 import { createProjectService, ProjectError } from './project-service.mjs';
 import { createTeamService } from './team-service.mjs';
+import { createTeamOwnershipService } from './team-ownership-service.mjs';
 import { createSsoService } from './sso-service.mjs';
 import { createSsoSettings } from './sso-settings.mjs';
 import { createKanbanService, KanbanError } from './kanban-service.mjs';
@@ -48,6 +49,7 @@ export function createApi(db, { apiToken = process.env.API_TOKEN, tokenFailuresP
   const planning = createPlanningService(db);
   const projects = createProjectService(db);
   const teams = createTeamService(db);
+  const ownership = createTeamOwnershipService(db);
   const kanban = createKanbanService(db);
   const views = createViewsService(db);
   const progress = createProgressService(db);
@@ -57,7 +59,7 @@ export function createApi(db, { apiToken = process.env.API_TOKEN, tokenFailuresP
   const todos = createTodoService(db);
   const okrs = createOkrService(db);
   const activity = createActivityService(db);
-  const events = createEventsService({ projects, kanban, teams, sequence, constraints });
+  const events = createEventsService({ projects, kanban, teams, sequence, constraints, ownership });
   const dataApi = createDataApi(db, projects, { apiToken });
   const requireUser = (req) => { const user = auth.userForRequest(req); if (!user) throw new AuthError(401, 'Authentication is required.'); return user; };
   const requireAdmin = (req) => { const user = requireUser(req); if (user.role !== 'admin') throw new AuthError(403, 'Admin access is required.'); return user; };
@@ -196,7 +198,7 @@ export function createApi(db, { apiToken = process.env.API_TOKEN, tokenFailuresP
 
       const sessionUser = auth.userForRequest(req);
       const projectsPath = /^\/api\/projects(?:\/(?:\d+(?:\/moves|\/promote)?|upsert))?$/.test(url.pathname);
-      const teamsPath = /^\/api\/(?:teams(?:\/\d+)?|capacity)$/.test(url.pathname);
+      const teamsPath = /^\/api\/(?:teams(?:\/\d+(?:\/ownership(?:\/\d+)?)?)?|capacity)$/.test(url.pathname);
       const viewsPath = /^\/api\/views(?:\/\d+)?$/.test(url.pathname);
       const progressPath = url.pathname === '/api/progress' || url.pathname.startsWith('/api/progress/');
       const sequencePath = ['/api/sequence', '/api/sequence/runs', '/api/sequence/settings'].includes(url.pathname);
@@ -481,6 +483,23 @@ export function createApi(db, { apiToken = process.env.API_TOKEN, tokenFailuresP
         requireUserAdmin();
         if (req.method !== 'PUT') return json(res, 405, { error: 'Method not allowed.' }), true;
         return json(res, 200, projects.setCapacity(await readJson(req))), true;
+      }
+
+      const ownershipMatch = url.pathname.match(/^\/api\/teams\/(\d+)\/ownership(?:\/(\d+))?$/);
+      if (ownershipMatch) {
+        res.setHeader('cache-control', 'no-store');
+        const teamId = Number(ownershipMatch[1]);
+        const itemId = ownershipMatch[2] ? Number(ownershipMatch[2]) : null;
+        if (req.method === 'GET' && !itemId) return json(res, 200, ownership.list(teamId)), true;
+        requireTeamManager(user, teamId);
+        if (req.method === 'POST' && !itemId) return json(res, 201, ownership.create(teamId, await readJson(req))), true;
+        if (req.method === 'PUT' && itemId) {
+          const input = await readJson(req);
+          if (input.teamId !== undefined && input.teamId !== teamId) requireTeamManager(user, input.teamId);
+          return json(res, 200, ownership.update(teamId, itemId, input)), true;
+        }
+        if (req.method === 'DELETE' && itemId) { ownership.delete(teamId, itemId); res.writeHead(204); res.end(); return true; }
+        return json(res, 405, { error: 'Method not allowed.' }), true;
       }
 
       const membersMatch = url.pathname.match(/^\/api\/teams\/(\d+)\/members(?:\/(\d+))?$/);

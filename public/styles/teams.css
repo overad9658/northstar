@@ -9,3 +9,30 @@
 .add-member-form select { min-height:38px; padding:0 9px; border:1px solid var(--line); border-radius:8px; background:var(--white); color:var(--ink); }
 .team-settings-row .team-row-actions { flex-wrap:wrap; }
 @media (max-width:520px) { .add-member-form { flex-wrap:wrap; }.add-member-form select { flex:1; min-width:160px; } }
+
+.ownership-filters { display:grid; grid-template-columns:minmax(0,1fr) 180px; gap:14px; margin-top:24px; padding-top:20px; border-top:1px solid var(--line); }
+.ownership-filters .field { margin:0; }
+.team-ownership { margin:-20px 0 24px; padding:18px; border:1px solid var(--line); border-radius:10px; background:var(--white); min-width:0; }
+.team-ownership>header { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+.team-ownership h3 { margin:0; font-size:14px; }
+.team-ownership header p,.ownership-empty { color:var(--muted); font-size:11px; line-height:1.5; }
+.team-ownership header p { margin:5px 0 0; }
+.team-ownership header .button { flex-shrink:0; }
+.ownership-items { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr)); gap:12px; margin-top:14px; }
+.ownership-item { padding:16px; border:1px solid var(--line); border-radius:10px; background:var(--paper); min-width:0; overflow-wrap:anywhere; }
+.ownership-item-head { display:flex; align-items:baseline; flex-wrap:wrap; gap:8px; font-size:13px; }
+.ownership-badge { padding:4px 7px; border:1px solid var(--line); border-radius:999px; color:var(--muted); font-size:10px; }
+.ownership-description { white-space:pre-wrap; line-height:1.6; font-size:12px; }
+.ownership-contact { color:var(--muted); font-size:11px; }
+.ownership-item-actions { display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin-top:14px; }
+.ownership-item-actions a { margin-right:auto; color:var(--green); font-size:11px; }
+#ownership-form { padding:28px; }
+#ownership-form h2 { margin:0; font:500 24px Georgia,serif; }
+.ownership-dialog-actions { display:flex; justify-content:flex-end; gap:10px; margin-top:14px; }
+@media (max-width:600px) {
+  .ownership-filters { grid-template-columns:1fr; }
+  .team-ownership>header { align-items:flex-start; flex-direction:column; }
+  #ownership-form { padding:20px; }
+  #ownership-form .form-grid { grid-template-columns:1fr; }
+  #ownership-form input,#ownership-form select,#ownership-form textarea,.ownership-filters input,.ownership-filters select { font-size:16px; }
+}

@@ -446,6 +446,21 @@ function migrateTeamWorkspace(db) {
   }
 }
 
+function migrateTeamOwnership(db) {
+  db.exec(`CREATE TABLE IF NOT EXISTS team_ownership (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    team_id INTEGER NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 120),
+    type TEXT NOT NULL DEFAULT 'Tool' CHECK(type IN ('Tool', 'Process', 'Application', 'Service', 'Other')),
+    description TEXT NOT NULL DEFAULT '' CHECK(length(description) <= 4000),
+    contact TEXT NOT NULL DEFAULT '' CHECK(length(contact) <= 200),
+    url TEXT NOT NULL DEFAULT '' CHECK(length(url) <= 2000),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE INDEX IF NOT EXISTS idx_team_ownership_team ON team_ownership(team_id);`);
+}
+
 function migrateTeamManagerRole(db) {
   if (db.dialect === 'postgres') {
     db.exec('ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check');
@@ -619,6 +634,7 @@ export function openDatabase(filePath, { client = 'sqlite', connectionString } =
         migrateTeams(db);
         migrateTeamWorkspace(db);
         migrateTeamManagerRole(db);
+        migrateTeamOwnership(db);
         migratePlanningVotes(db);
         migrateSavedViews(db);
         migrateScheduleStages(db);
@@ -642,6 +658,7 @@ export function openDatabase(filePath, { client = 'sqlite', connectionString } =
   migrateTeams(db);
   migrateTeamWorkspace(db);
   migrateTeamManagerRole(db);
+  migrateTeamOwnership(db);
   migratePlanningVotes(db);
   migrateSavedViews(db);
   migrateScheduleStages(db);

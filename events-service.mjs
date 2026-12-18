@@ -8,11 +8,11 @@ const HEARTBEAT_MS = 25_000;
 // project produces no event and no version bump for read-only viewers.
 // The emitter is in-process, so it covers one server; several servers on one PostgreSQL database
 // would need LISTEN/NOTIFY to share it.
-export function createEventsService({ projects, kanban, teams, sequence, constraints }) {
+export function createEventsService({ projects, kanban, teams, sequence, constraints, ownership }) {
   const snapshots = {
     projects: (includeHidden) => projects.list({ includeHidden }),
     kanban: (includeHidden) => kanban.list({ includeHidden }),
-    teams: (includeHidden) => teams.list({ includeHidden }),
+    teams: (includeHidden) => ({ teams: teams.list({ includeHidden }), ownership: ownership?.snapshot() ?? [] }),
     // The sequence changes with a new run, or a ranked card's rank, reasons, blockers, owner, step or column.
     sequence: (includeHidden) => ({
       run: sequence ? sequence.latestRuns()[0]?.id ?? null : null,

@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="description" content="Configure Northstar teams and capacity.">
+    <meta name="description" content="Manage Northstar teams, capacity, and ownership.">
     <title>Teams — Northstar</title>
     <link rel="icon" href="/favicon.svg">
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
@@ -21,8 +21,8 @@
 
       <section class="settings-intro page-head page-title">
         <p class="eyebrow">Configuration</p>
-        <h1>Teams and capacity</h1>
-        <p class="subtitle">Manage the teams responsible for projects and the number of people each team can assign.</p>
+        <h1>Teams and ownership</h1>
+        <p class="subtitle">Manage team capacity and who owns your tools, processes, applications, and services.</p>
       </section>
 
       <section class="team-settings-card">
@@ -36,9 +36,28 @@
           <button class="button primary" type="submit">Add team</button>
         </form>
         <p class="form-error" id="team-form-error" role="alert"></p>
+        <div class="ownership-filters">
+          <label class="field"><span>Find ownership items</span><input id="ownership-search" type="search" placeholder="Search name, contact, or description"></label>
+          <label class="field"><span>Ownership type</span><select id="ownership-type"><option value="">All types</option><option>Tool</option><option>Process</option><option>Application</option><option>Service</option><option>Other</option></select></label>
+        </div>
         <div class="team-settings-list" id="team-settings-list"></div>
       </section>
     </main>
+    <dialog id="ownership-dialog" aria-labelledby="ownership-dialog-title">
+      <form id="ownership-form">
+        <header class="dialog-head"><h2 id="ownership-dialog-title">Add ownership item</h2><button class="icon-button" data-close type="button" aria-label="Close">×</button></header>
+        <label class="field"><span>Name</span><input name="name" maxlength="120" required placeholder="For example, GitHub or Incident response"></label>
+        <div class="form-grid">
+          <label class="field"><span>Type</span><select name="type"><option>Tool</option><option>Process</option><option>Application</option><option>Service</option><option>Other</option></select></label>
+          <label class="field"><span>Owning team</span><select name="teamId" required></select></label>
+        </div>
+        <label class="field"><span>Contact <small>Optional person, email, or channel</small></span><input name="contact" maxlength="200" placeholder="For example, Alex or #platform-support"></label>
+        <label class="field"><span>Description <small>Responsibilities and scope</small></span><textarea name="description" maxlength="4000" rows="4"></textarea></label>
+        <label class="field"><span>Documentation link</span><input name="url" type="url" maxlength="2000" placeholder="https://"></label>
+        <p class="form-error" role="alert"></p>
+        <footer class="ownership-dialog-actions"><button class="button secondary" data-close type="button">Cancel</button><button class="button primary" type="submit">Save ownership</button></footer>
+      </form>
+    </dialog>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
   </body>
 </html>
