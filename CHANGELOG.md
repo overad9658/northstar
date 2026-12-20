@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.8.2](https://github.com/overad9658/northstar/compare/v1.8.1...v1.8.2) (2026-12-20)
+
+
+### Bug Fixes
+
+* todo list prioritization ([badf6b5](https://github.com/overad9658/northstar/commit/badf6b518133fd8f97ad82ab31ae1c8ec70e4674))
+
 ## [1.8.1](https://github.com/overad9658/northstar/compare/v1.8.0...v1.8.1) (2026-12-18)
 
 
