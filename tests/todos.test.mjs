@@ -3,9 +3,44 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { DatabaseSync } from 'node:sqlite';
 import { openDatabase } from '../database.mjs';
 import { createTodoService } from '../todo-service.mjs';
 import { freePort, startServer, stopServer } from '../support/server-fixture.mjs';
+
+test('existing lists migrate with their original order and safe defaults', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'northstar-todos-migration-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const path = join(dir, 'northstar.db');
+  const initial = openDatabase(path);
+  const userId = initial.prepare("INSERT INTO users (username, password_hash, role) VALUES ('legacy', '', 'read_only')").run().lastInsertRowid;
+  initial.close();
+  const legacy = new DatabaseSync(path);
+  legacy.exec(`DROP TABLE personal_todos;
+    CREATE TABLE personal_todos (
+      id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      title TEXT NOT NULL, completed INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`);
+  for (const [id, completed, createdAt] of [['old', 0, '2026-01-01'], ['new', 0, '2026-01-02'], ['done', 1, '2026-01-03']]) {
+    legacy.prepare('INSERT INTO personal_todos (id, user_id, title, completed, created_at) VALUES (?, ?, ?, ?, ?)').run(id, userId, id, completed, createdAt);
+  }
+  legacy.close();
+  let db = openDatabase(path);
+  try {
+    const todos = createTodoService(db);
+    assert.deepEqual(todos.list(userId).map((task) => task.id), ['new', 'old', 'done']);
+    assert.ok(todos.list(userId).every((task) => task.priority === 'medium' && task.notes === ''));
+    todos.update(userId, 'done', { move: 'up', priority: 'high', notes: 'Keep this' });
+  } finally { db.close(); }
+  db = openDatabase(path);
+  try {
+    const tasks = createTodoService(db).list(userId);
+    assert.deepEqual(tasks.map((task) => task.id), ['new', 'done', 'old']);
+    assert.equal(tasks[1].notes, 'Keep this');
+    assert.equal(tasks[1].priority, 'high');
+  } finally { db.close(); }
+});
 
 test('personal to-dos require a login and remain private across accounts, tokens, exports and restarts', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'northstar-todos-'));
@@ -49,9 +84,11 @@ test('personal to-dos require a login and remain private across accounts, tokens
     }
   }
   assert.equal((await send('/api/todos', 'POST', { title: 'Manager task' }, manager)).status, 201);
-  const updated = await send(`/api/todos/${task.id}`, 'PUT', { completed: true, title: 'Private completed task' }, reader).then((r) => r.json());
+  const updated = await send(`/api/todos/${task.id}`, 'PUT', { completed: true, title: 'Private completed task', priority: 'high', notes: 'Follow up\nwith the team.' }, reader).then((r) => r.json());
   assert.equal(updated.completed, true);
-  for (const body of [null, [], { title: '' }, { title: 'x'.repeat(201) }, { title: 4 }, { completed: 'true' }]) {
+  assert.equal(updated.priority, 'high');
+  assert.equal(updated.notes, 'Follow up\nwith the team.');
+  for (const body of [null, [], { title: '' }, { title: 'x'.repeat(201) }, { title: 4 }, { completed: 'true' }, { priority: 'urgent' }, { priority: null }, { notes: 3 }, { notes: 'x'.repeat(4001) }, { move: 'first' }]) {
     assert.equal((await send(`/api/todos/${task.id}`, 'PUT', body, reader)).status, 400);
   }
   assert.equal((await send('/api/todos', 'POST', {}, reader)).status, 400);
@@ -62,7 +99,27 @@ test('personal to-dos require a login and remain private across accounts, tokens
   }
   await stopServer(child);
   child = await startServer(dir, port, { AUTH_DISABLED: 'false', API_TOKEN: 'shared-token' });
-  assert.equal((await send('/api/todos', 'GET', undefined, reader).then((r) => r.json()))[0].title, updated.title);
+  const persisted = (await send('/api/todos', 'GET', undefined, reader).then((r) => r.json()))[0];
+  assert.equal(persisted.title, updated.title);
+  assert.equal(persisted.priority, updated.priority);
+  assert.equal(persisted.notes, updated.notes);
+  const second = await send('/api/todos', 'POST', { title: 'Second task', priority: 'low', notes: 'Details' }, reader).then((r) => r.json());
+  const order = () => send('/api/todos', 'GET', undefined, reader).then((r) => r.json()).then((items) => items.map((item) => item.id));
+  assert.deepEqual(await order(), [second.id, task.id]);
+  assert.equal((await send(`/api/todos/${task.id}`, 'PUT', { move: 'up' }, owner)).status, 404);
+  await send(`/api/todos/${task.id}`, 'PUT', { move: 'up' }, reader);
+  assert.deepEqual(await order(), [task.id, second.id]);
+  await send(`/api/todos/${task.id}`, 'PUT', { move: 'up' }, reader);
+  assert.deepEqual(await order(), [task.id, second.id]);
+  await stopServer(child);
+  child = await startServer(dir, port, { AUTH_DISABLED: 'false', API_TOKEN: 'shared-token' });
+  assert.deepEqual(await order(), [task.id, second.id]);
+  await send(`/api/todos/${task.id}`, 'PUT', { move: 'down', completed: false }, reader);
+  assert.deepEqual(await order(), [second.id, task.id]);
+  const cleared = await send(`/api/todos/${task.id}`, 'PUT', { notes: '', priority: 'medium' }, reader).then((r) => r.json());
+  assert.equal(cleared.notes, '');
+  assert.equal(cleared.priority, 'medium');
+  await send(`/api/todos/${second.id}`, 'DELETE', undefined, reader);
   assert.equal((await send(`/api/todos/${task.id}`, 'DELETE', undefined, reader)).status, 204);
   assert.deepEqual(await send('/api/todos', 'GET', undefined, reader).then((r) => r.json()), []);
   await send('/api/todos', 'POST', { title: 'Remove with account' }, reader);

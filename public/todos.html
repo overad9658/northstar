@@ -28,9 +28,12 @@
         <header class="settings-card-head"><div><h2>Your tasks</h2><p id="todo-summary" role="status" aria-live="polite"></p></div></header>
         <form class="add-team-form todo-add" id="add-todo">
           <label class="field"><span>New task</span><input name="title" required maxlength="200" autocomplete="off" placeholder="What would you like to do?"></label>
+          <label class="field"><span>Priority</span><select name="priority"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select></label>
+          <label class="field todo-notes-field"><span>Notes (optional)</span><textarea name="notes" maxlength="4000" rows="3" placeholder="Add details or next steps"></textarea></label>
           <button class="button primary" type="submit">Add task</button>
         </form>
         <p class="todo-empty" id="todo-empty" hidden>No tasks yet. Add your first next step above.</p>
+        <p class="todo-help">Use Move up and Move down to arrange your tasks. Your order is saved automatically.</p>
         <ul class="todo-list" id="todo-list" aria-label="Your to-do tasks"></ul>
       </section>
     </main>

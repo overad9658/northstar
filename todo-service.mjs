@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { AuthError } from './auth-service.mjs';
+import { transaction } from './database.mjs';
 
 export function createTodoService(db) {
-  const fields = 'id, title, completed, created_at AS createdAt, updated_at AS updatedAt';
+  const fields = 'id, title, completed, priority, notes, position, created_at AS createdAt, updated_at AS updatedAt';
+  const list = (userId) => db.prepare(`SELECT ${fields} FROM personal_todos WHERE user_id = ? ORDER BY position, created_at DESC, id DESC`).all(userId).map(view);
   const view = (row) => ({ ...row, completed: Boolean(row.completed) });
   function get(userId, id) {
     const row = db.prepare(`SELECT ${fields} FROM personal_todos WHERE user_id = ? AND id = ?`).get(userId, id);
@@ -15,24 +17,40 @@ export function createTodoService(db) {
       throw new AuthError(400, 'Title must be between 1 and 200 characters.');
     }
     if (input.completed !== undefined && typeof input.completed !== 'boolean') throw new AuthError(400, 'Completed must be true or false.');
+    if (input.priority !== undefined && !['low', 'medium', 'high'].includes(input.priority)) throw new AuthError(400, 'Priority must be low, medium or high.');
+    if (input.notes !== undefined && (typeof input.notes !== 'string' || input.notes.length > 4000)) throw new AuthError(400, 'Notes must be at most 4000 characters.');
+    if (input.move !== undefined && !['up', 'down'].includes(input.move)) throw new AuthError(400, 'Move must be up or down.');
   }
   return {
-    list(userId) {
-      return db.prepare(`SELECT ${fields} FROM personal_todos WHERE user_id = ? ORDER BY completed, created_at DESC, id DESC`).all(userId).map(view);
-    },
+    list,
     create(userId, input) {
       validate(input);
       if (input.title === undefined) throw new AuthError(400, 'Title is required.');
       const id = randomUUID();
-      db.prepare('INSERT INTO personal_todos (id, user_id, title, completed) VALUES (?, ?, ?, ?)').run(id, userId, input.title.trim(), input.completed ? 1 : 0);
-      return get(userId, id);
+      return transaction(db, () => {
+        const position = db.prepare('SELECT MIN(position) AS first FROM personal_todos WHERE user_id = ?').get(userId).first;
+        db.prepare('INSERT INTO personal_todos (id, user_id, title, completed, priority, notes, position) VALUES (?, ?, ?, ?, ?, ?, ?)')
+          .run(id, userId, input.title.trim(), input.completed ? 1 : 0, input.priority ?? 'medium', input.notes ?? '', (position ?? 1) - 1);
+        return get(userId, id);
+      }, { lockKey: `todos:${userId}` });
     },
     update(userId, id, input) {
-      const current = get(userId, id);
       validate(input);
-      db.prepare('UPDATE personal_todos SET title = ?, completed = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND id = ?')
-        .run(input.title === undefined ? current.title : input.title.trim(), (input.completed ?? current.completed) ? 1 : 0, userId, id);
-      return get(userId, id);
+      return transaction(db, () => {
+        const current = get(userId, id);
+        db.prepare('UPDATE personal_todos SET title = ?, completed = ?, priority = ?, notes = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND id = ?')
+          .run(input.title === undefined ? current.title : input.title.trim(), (input.completed ?? current.completed) ? 1 : 0, input.priority ?? current.priority, input.notes ?? current.notes, userId, id);
+        if (input.move) {
+          const tasks = list(userId);
+          const index = tasks.findIndex((task) => task.id === id);
+          const target = index + (input.move === 'up' ? -1 : 1);
+          if (target >= 0 && target < tasks.length) {
+            [tasks[index], tasks[target]] = [tasks[target], tasks[index]];
+            tasks.forEach((task, position) => db.prepare('UPDATE personal_todos SET position = ? WHERE user_id = ? AND id = ?').run(position, userId, task.id));
+          }
+        }
+        return get(userId, id);
+      }, { lockKey: `todos:${userId}` });
     },
     delete(userId, id) {
       if (!db.prepare('DELETE FROM personal_todos WHERE user_id = ? AND id = ?').run(userId, id).changes) throw new AuthError(404, 'To-do not found.');

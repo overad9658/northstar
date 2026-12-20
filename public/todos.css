@@ -1,12 +1,25 @@
 .todo-shell .team-settings-card { background:var(--white); }
-.todo-add { grid-template-columns:minmax(0,1fr) auto; background:var(--paper); }
+.todo-add { grid-template-columns:minmax(0,1fr) minmax(120px,180px); background:var(--paper); }
+.todo-notes-field { grid-column:1 / -1; width:100%; }
+.todo-add > button { justify-self:start; }
+.todo-help { color:var(--muted); font-size:13px; margin-top:20px; }
+.todo-content { flex:1; min-width:0; }
+.todo-priority { display:table; margin-top:6px; padding:3px 8px; border-radius:6px; font-size:12px; font-weight:600; border:1px solid currentColor; }
+.todo-priority-low { color:var(--muted); }
+.todo-priority-medium { color:var(--green); }
+.todo-priority-high { color:var(--danger, #b54336); }
+.todo-notes h3 { font-size:12px; margin:12px 0 4px; color:var(--muted); }
+.todo-notes p { font-size:14px; margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
+.todo-moves { display:flex; flex-direction:column; gap:6px; }
+.todo-row button:disabled { opacity:.45; cursor:default; }
 .todo-list { list-style:none; padding:0; margin:24px 0 0; display:grid; gap:10px; }
 .todo-row { padding:16px; border:1px solid var(--line); border-radius:12px; display:flex; align-items:center; gap:12px; }
 .todo-check { width:20px; height:20px; flex-shrink:0; accent-color:var(--green); }
 .todo-title { flex:1; min-width:0; overflow-wrap:anywhere; font-size:14px; }
 .todo-complete .todo-title { text-decoration:line-through; color:var(--muted); }
 .todo-actions { display:flex; align-items:center; gap:8px; }
-.todo-edit { flex:1; display:flex; gap:8px; align-items:end; flex-wrap:wrap; }
-.todo-edit .field { flex:1; min-width:140px; margin:0; }
+.todo-edit { flex:1; display:grid; grid-template-columns:minmax(0,1fr) minmax(120px,180px); gap:12px; align-items:end; }
+.todo-edit .field { min-width:0; margin:0; }
+.todo-edit button { justify-self:start; }
 .todo-empty { padding:24px 0 8px; color:var(--muted); text-align:center; }
-@media (max-width:600px) { .todo-add { grid-template-columns:1fr; }.todo-row { flex-wrap:wrap; }.todo-actions { width:100%; justify-content:flex-end; }.todo-shell .topbar-actions { flex-wrap:wrap; justify-content:flex-end; } }
+@media (max-width:600px) { .todo-add, .todo-edit { grid-template-columns:1fr; }.todo-row { flex-wrap:wrap; }.todo-actions { width:100%; justify-content:flex-end; }.todo-moves { flex-direction:row; width:100%; justify-content:flex-end; }.todo-shell .topbar-actions { flex-wrap:wrap; justify-content:flex-end; } }

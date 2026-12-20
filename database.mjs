@@ -330,6 +330,20 @@ function createRelatedTables(db) {
       revoked_at TEXT
     );
   `);
+  ensureColumn(db, 'personal_todos', 'priority', "TEXT NOT NULL DEFAULT 'medium' CHECK(priority IN ('low', 'medium', 'high'))");
+  ensureColumn(db, 'personal_todos', 'notes', "TEXT NOT NULL DEFAULT '' CHECK(length(notes) <= 4000)");
+  if (!hasColumn(db, 'personal_todos', 'position')) {
+    transaction(db, () => {
+      ensureColumn(db, 'personal_todos', 'position', 'INTEGER NOT NULL DEFAULT 0');
+      const rows = db.prepare('SELECT id, user_id FROM personal_todos ORDER BY user_id, completed, created_at DESC, id DESC').all();
+      let position = 0;
+      let userId;
+      for (const row of rows) {
+        if (row.user_id !== userId) { userId = row.user_id; position = 0; }
+        db.prepare('UPDATE personal_todos SET position = ? WHERE id = ?').run(position++, row.id);
+      }
+    });
+  }
   ensureColumn(db, 'api_tokens', 'created_by', 'INTEGER REFERENCES users(id) ON DELETE SET NULL');
   ensureColumn(db, 'portfolio_settings', 'api_token_hash', "TEXT NOT NULL DEFAULT ''");
   ensureColumn(db, 'portfolio_settings', 'api_token_created_at', 'TEXT');
