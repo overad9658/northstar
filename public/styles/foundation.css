@@ -12,7 +12,7 @@ button,a,input,select,textarea { touch-action:manipulation; }
 .brand-mark { width:33px; height:33px; border-radius:9px; display:grid; place-items:center; color:#fff; background:var(--green); font-size:16px; }
 .topbar-actions { display:flex; align-items:center; gap:22px; }
 .role-badge { padding:6px 9px; border:1px solid var(--line); border-radius:999px; color:var(--muted); font-size:9px; font-weight:700; white-space:nowrap; }
-.read-only .save-status,.read-only #empty-add { display:none; }
+.read-only #empty-add { display:none; }
 .save-status { color:var(--muted); font-size:12px; display:flex; align-items:center; gap:8px; transition:opacity .2s; }
 .save-status i { width:7px; height:7px; border-radius:50%; background:#73a492; }
 .save-status.saving i { background:#c99b55; }

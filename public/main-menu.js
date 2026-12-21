@@ -1,3 +1,4 @@
+import { showHeaderUser } from './browser-utils.js';
 import { createDismissGroup } from './dismiss.js';
 
 const header = document.querySelector('.topbar, .room-topbar, .auth-topbar');
@@ -19,12 +20,14 @@ if (header && actions && !header.querySelector('.app-menu')) {
   const response = await fetch('/api/auth/me', { credentials: 'same-origin' }).catch(() => null);
   const user = response?.ok ? await response.json().catch(() => null) : null;
   if (user) {
+    showHeaderUser(actions, user);
     panel.innerHTML = item('/', '◇', 'Priority matrix', 'Portfolio and project priorities')
       + (user.id ? item('/todos.html', '✓', 'My to-do list', 'Private tasks, just for you') : '')
       + (user.id ? item('/notes.html', '✎', 'My notes', 'Search your private notes') : '')
       + item('/kanban.html', '▦', 'Kanban board', 'General tasks and project work')
       + item('/progress.html', '↗', 'Progress', 'Daily numbers and reports')
       + item('/sequence.html', '≡', 'Sequence', 'What happens next, and who does it')
+      + item('/constraints.html', '◆', 'Constraints', 'The #1 constraint and the work aimed at it')
       + item('/okrs.html', '◎', 'OKRs', 'Objectives, results, and linked work')
       + item('/teams.html', '◎', 'Teams', 'Capacity and ownership')
       + item('/docs.html', '?', 'Docs', 'API and MCP reference')

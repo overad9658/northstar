@@ -27,7 +27,60 @@ export function syncRangeOutputs(container) {
   });
 }
 
+let saveStatus;
+let pendingWrites = 0;
+let saveFailed = false;
+let unsaved = false;
+
+export function showHeaderUser(actions, user) {
+  actions.querySelector('.header-account')?.remove();
+  const account = document.createElement('div');
+  account.className = 'header-account';
+  const badge = document.createElement('span');
+  badge.id = 'current-user';
+  badge.className = 'role-badge';
+  const role = user.role === 'admin' ? 'Admin' : user.role === 'team_manager' ? 'Team manager' : 'Team member';
+  badge.textContent = `${user.username} · ${role}`;
+  saveStatus = document.createElement('span');
+  saveStatus.id = 'save-status';
+  saveStatus.className = 'save-status';
+  saveStatus.setAttribute('role', 'status');
+  saveStatus.append(document.createElement('i'), document.createTextNode(''));
+  account.append(badge, saveStatus);
+  actions.prepend(account);
+  renderSaveStatus();
+}
+
+export function setUnsavedChanges(value) {
+  unsaved = value;
+  saveFailed = false;
+  renderSaveStatus();
+}
+
+function renderSaveStatus() {
+  if (!saveStatus) return;
+  saveStatus.classList.toggle('saving', Boolean(pendingWrites || saveFailed || unsaved));
+  saveStatus.lastChild.textContent = pendingWrites ? 'Saving changes…' : saveFailed ? 'Save failed'
+    : unsaved ? 'Unsaved changes' : 'All changes saved';
+}
+
 export async function requestJson(url, options, fallbackMessage = 'Something went wrong.') {
+  if (!/^(POST|PUT|PATCH|DELETE)$/i.test(options?.method)) return fetchJson(url, options, fallbackMessage);
+  if (!pendingWrites) saveFailed = false;
+  pendingWrites++;
+  renderSaveStatus();
+  try {
+    return await fetchJson(url, options, fallbackMessage);
+  } catch (error) {
+    saveFailed = true;
+    throw error;
+  } finally {
+    pendingWrites--;
+    renderSaveStatus();
+  }
+}
+
+async function fetchJson(url, options, fallbackMessage) {
   const response = await fetch(url, options);
   if (response.status === 401 && location.pathname !== '/login.html') {
     location.replace(`/login.html?returnTo=${encodeURIComponent(location.pathname + location.search)}`);

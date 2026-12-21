@@ -1,5 +1,5 @@
 import {
-  $, capacityForTeams, escapeHtml, isFocusProject, needsBlockedNote, requestJson, scoresFromPoint, showToast, syncRangeOutputs,
+  $, capacityForTeams, escapeHtml, isFocusProject, needsBlockedNote, requestJson, scoresFromPoint, showHeaderUser, showToast, syncRangeOutputs,
 } from './browser-utils.js';
 import { layoutProjectDots } from './matrix-geometry.js';
 import { isIdea } from './shared/project-rules.js';
@@ -127,12 +127,6 @@ function hideProjectPreview(immediate = false) {
   else previewHideTimer = setTimeout(hide, 160);
 }
 
-function setSaving(saving) {
-  const el = $('#save-status');
-  el.classList.toggle('saving', saving);
-  el.lastChild.textContent = saving ? ' Saving changes…' : ' All changes saved';
-}
-
 function toast(message) {
   showToast(message);
 }
@@ -160,7 +154,7 @@ async function load() {
     $('#personal-todos-link').hidden = !state.user.id;
     $('#personal-notes-link').hidden = !state.user.id;
     document.body.classList.toggle('read-only', state.user.role === 'read_only');
-    $('#current-user').textContent = `${state.user.username} · ${state.user.role === 'admin' ? 'Admin' : state.user.role === 'team_manager' ? 'Team manager' : 'Team member'}`;
+    showHeaderUser($('.topbar-actions'), state.user);
     document.querySelectorAll('[data-admin]').forEach((element) => { element.hidden = state.user.role !== 'admin'; });
     [state.projects, state.teams] = await Promise.all([request(), requestJson('/api/teams')]);
     const teamParam = new URLSearchParams(location.search).get('team');
@@ -613,7 +607,6 @@ async function saveProject(event) {
 }
 
 async function persistProject(data, id) {
-  setSaving(true);
   try {
     const saved = await request(id ? `/${id}` : '', { method: id ? 'PUT' : 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
     const index = state.projects.findIndex((project) => project.id === saved.id);
@@ -623,7 +616,6 @@ async function persistProject(data, id) {
     dialog.close();
     toast(id ? 'Project updated' : 'Project added');
   } catch (error) { $('#form-error').textContent = error.message; showPlacementError(error); }
-  finally { setSaving(false); }
 }
 
 async function saveBlockedProject(event) {
@@ -671,13 +663,11 @@ async function deleteProject() {
   const id = Number(form.elements.id.value);
   const project = state.projects.find((item) => item.id === id);
   if (!project || !confirm(`Are you sure you want to permanently delete “${project.name}”? Its planning-room history will also be removed. This cannot be undone.`)) return;
-  setSaving(true);
   try {
     await request(`/${id}`, { method: 'DELETE' });
     state.projects = state.projects.filter((item) => item.id !== id);
     render(); dialog.close(); toast('Project deleted');
   } catch (error) { $('#form-error').textContent = error.message; }
-  finally { setSaving(false); }
 }
 
 async function toggleArchiveProject() {
@@ -708,7 +698,6 @@ async function saveArchiveProject(event) {
   const note = $('#archive-note-input').value.trim();
   const action = pending.archived ? 'archiving' : 'restoring';
   if (!note) { $('#archive-note-error').textContent = `Add a note before ${action} this project.`; return; }
-  setSaving(true);
   try {
     const noteField = pending.archived ? 'archiveNote' : 'restoreNote';
     const saved = await request(`/${pending.id}`, { method:'PUT', headers:{ 'content-type':'application/json' }, body:JSON.stringify({ archived:pending.archived, [noteField]:note }) });
@@ -716,7 +705,6 @@ async function saveArchiveProject(event) {
     state.pendingArchiveSave = null;
     render(); archiveNoteDialog.close(); dialog.close(); toast(saved.archived ? 'Project archived' : 'Project restored');
   } catch (error) { $('#archive-note-error').textContent = error.message; }
-  finally { setSaving(false); }
 }
 
 function cancelArchiveSave() {
@@ -752,7 +740,6 @@ async function createPlanningRoom(event) {
   if (!projectIds.length) { $('#planning-error').textContent = 'Choose at least one project.'; return; }
   const submit = event.currentTarget.querySelector('button[type="submit"]');
   submit.disabled = true;
-  setSaving(true);
   try {
     const room = await requestJson('/api/planning-sessions', { method:'POST', headers:{ 'content-type':'application/json' }, body:JSON.stringify({ projectIds, guestAccess }) }, 'The planning room could not be created.');
     const participantUrl = `${location.origin}/session.html?room=${encodeURIComponent(room.token)}`;
@@ -766,7 +753,7 @@ async function createPlanningRoom(event) {
     planningSetupDialog.close();
     shareDialog.showModal();
   } catch (error) { $('#planning-error').textContent = error.message; }
-  finally { setSaving(false); submit.disabled = false; }
+  finally { submit.disabled = false; }
 }
 
 async function copyShareLink() {
@@ -845,7 +832,6 @@ async function restoreData(event) {
   if (!file || !$('#restore-confirm').checked) return;
   const submit = $('#restore-backup');
   submit.disabled = true;
-  setSaving(true);
   $('#restore-error').textContent = '';
   try {
     const result = await requestJson('/api/backup', { method:'POST', headers:{ 'content-type':'application/json' }, body:await file.text() }, 'The backup could not be restored.');
@@ -856,7 +842,7 @@ async function restoreData(event) {
     dataDialog.close();
     toast(`Restored ${result.restored.projects} ${result.restored.projects === 1 ? 'project' : 'projects'}`);
   } catch (error) { $('#restore-error').textContent = error.message; }
-  finally { setSaving(false); syncRestoreButton(); }
+  finally { syncRestoreButton(); }
 }
 
 function beginDrag(event) {
@@ -921,7 +907,6 @@ async function savePendingMove(event) {
   const moveComment = $('#move-comment-input').value.trim();
   const submit = event.currentTarget.querySelector('button[type="submit"]');
   submit.disabled = true;
-  setSaving(true);
   try {
     const updated = await request(`/${pending.project.id}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ impact:pending.impact, urgency:pending.urgency, moveSource:'Matrix drag', moveComment }) });
     state.projects[state.projects.findIndex((p) => p.id === updated.id)] = updated;
@@ -930,7 +915,7 @@ async function savePendingMove(event) {
     moveCommentDialog.close();
     render(); toast(`Moved to impact ${pending.impact}, urgency ${pending.urgency}`);
   } catch (error) { $('#move-comment-error').textContent = error.message; showPlacementError(error); }
-  finally { setSaving(false); submit.disabled = false; }
+  finally { submit.disabled = false; }
 }
 
 function cancelDrag() { if (state.dragged) { state.dragged.dot.classList.remove('dragging'); state.dragged = null; render(); } }

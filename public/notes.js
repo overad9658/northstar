@@ -1,4 +1,4 @@
-import { $, requestJson } from './browser-utils.js';
+import { $, requestJson, setUnsavedChanges } from './browser-utils.js';
 import { renderMarkdown } from './markdown.js';
 import { searchNotes } from './note-search.js';
 
@@ -64,6 +64,7 @@ function openNote(note) {
   title.value = note?.title ?? '';
   body.value = note?.body ?? '';
   error.textContent = '';
+  setUnsavedChanges(false);
   status.textContent = note ? 'Saved' : 'New note';
   remove.hidden = !note;
   save.disabled = true;
@@ -100,6 +101,7 @@ search.addEventListener('input', renderList);
 preview.addEventListener('click', () => setPreview(rendered.hidden));
 form.addEventListener('input', () => {
   save.disabled = !dirty();
+  setUnsavedChanges(!save.disabled);
   status.textContent = dirty() ? 'Unsaved' : selected ? 'Saved' : 'New note';
 });
 form.addEventListener('submit', (event) => {

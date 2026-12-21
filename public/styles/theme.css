@@ -117,3 +117,25 @@
     overscroll-behavior-y:contain;
   }
 }
+
+/* Keep the account and save state together below the controls on small screens. */
+.header-account { display:flex; align-items:center; gap:inherit; min-width:0; }
+.header-account .save-status { white-space:nowrap; }
+.header-account .role-badge {
+  max-width:clamp(150px,22vw,320px);
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+@media (max-width:860px) {
+  :is(.topbar,.room-topbar,.auth-topbar):has(.app-menu) {
+    height:auto;
+    padding:12px 0;
+    flex-wrap:wrap;
+    gap:10px;
+  }
+  :is(.topbar-actions,.room-topbar-actions):has(.app-menu) { display:contents; }
+  :is(.topbar,.room-topbar,.auth-topbar) .brand { margin-right:auto; }
+  .header-account { order:1; flex-basis:100%; justify-content:flex-end; gap:10px; }
+  .save-status { font-size:11px; }
+  .topbar-actions .button,.room-topbar-actions .room-status { order:2; }
+}

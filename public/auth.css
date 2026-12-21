@@ -30,3 +30,9 @@
 [data-theme="dark"] .auth-card {
   box-shadow:0 24px 70px rgb(0 0 0 / 34%);
 }
+
+/* The sign-in card stays narrow even on desktop. */
+.auth-topbar { flex-wrap:wrap; gap:10px; }
+.auth-topbar .brand { margin-right:auto; }
+.auth-topbar .topbar-actions { display:contents; }
+.auth-topbar .header-account { order:1; flex-basis:100%; justify-content:flex-end; gap:10px; }
