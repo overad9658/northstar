@@ -45,7 +45,10 @@ function render() {
   list.innerHTML = teams.length ? teams.map((team) => `
     <form class="team-settings-row" data-id="${team.id}">
       <label class="field"><span>Team</span><input name="name" maxlength="50" value="${escapeHtml(team.name)}" required ${canEdit ? '' : 'readonly'}></label>
-      <label class="field"><span>People capacity</span><input name="capacity" type="number" min="${team.occupied}" max="9999" step="1" value="${team.capacity}" required ${canManage(team) ? '' : 'readonly'}></label>
+      <div class="team-limits">
+        <label class="field"><span>People capacity</span><input name="capacity" type="number" min="${team.occupied}" max="9999" step="1" value="${team.capacity}" required ${canManage(team) ? '' : 'readonly'}></label>
+        <label class="field"><span>Focus Now limit</span><input name="focusLimit" type="number" min="0" max="9999" step="1" value="${team.focusLimit}" required ${canManage(team) ? '' : 'readonly'}></label>
+      </div>
       <div class="team-utilization"><span>Assigned</span><strong>${team.occupied} of ${team.capacity}</strong><small>${team.available} available · ${team.projectCount} ${team.projectCount === 1 ? 'project' : 'projects'}</small></div>
       <div class="team-row-actions"><a class="button secondary button-link" href="/?team=${encodeURIComponent(team.name)}">Matrix</a><a class="button secondary button-link" href="/kanban.html?teamId=${team.id}">Board</a>${canManage(team) ? '<button class="button secondary save-team" type="submit">Save</button>' : ''}${canEdit ? `<button class="text-danger delete-team" type="button" ${team.projectCount || team.cardCount || team.ownershipCount || teams.length === 1 ? `disabled title="${team.projectCount || team.cardCount || team.ownershipCount ? 'Move or delete this team’s projects, cards, and ownership items first' : 'At least one team must remain'}"` : ''}>Delete</button>` : ''}</div>
       <p class="form-error" role="alert"></p>
@@ -73,6 +76,7 @@ addForm.addEventListener('submit', async (event) => {
   errorMessage.textContent = '';
   const data = Object.fromEntries(new FormData(addForm));
   data.capacity = Number(data.capacity);
+  data.focusLimit = Number(data.focusLimit);
   const button = addForm.querySelector('button[type="submit"]');
   button.disabled = true;
   try {
@@ -96,6 +100,7 @@ list.addEventListener('submit', async (event) => {
   const id = Number(row.dataset.id);
   const data = Object.fromEntries(new FormData(row));
   data.capacity = Number(data.capacity);
+  data.focusLimit = Number(data.focusLimit);
   const button = row.querySelector('.save-team');
   const rowError = row.querySelector('.form-error');
   button.disabled = true;

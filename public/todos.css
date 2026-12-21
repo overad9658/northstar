@@ -23,3 +23,12 @@
 .todo-edit button { justify-self:start; }
 .todo-empty { padding:24px 0 8px; color:var(--muted); text-align:center; }
 @media (max-width:600px) { .todo-add, .todo-edit { grid-template-columns:1fr; }.todo-row { flex-wrap:wrap; }.todo-actions { width:100%; justify-content:flex-end; }.todo-moves { flex-direction:row; width:100%; justify-content:flex-end; }.todo-shell .topbar-actions { flex-wrap:wrap; justify-content:flex-end; } }
+
+.todo-heading { margin:28px 0 0; padding-top:22px; border-top:1px solid var(--line); font:500 22px Georgia,serif; }
+.todo-heading + .todo-help { margin:6px 0 0; }
+.todo-list:empty { display:none; }
+.todo-grip { padding:10px 5px; color:var(--muted); font-size:22px; cursor:grab; touch-action:none; user-select:none; }
+.todo-row.dragging { opacity:.55; }
+.todo-row.dragging .todo-grip { cursor:grabbing; }
+.todo-row.drop-before { box-shadow:0 -3px var(--green); }
+.todo-row.drop-after { box-shadow:0 3px var(--green); }

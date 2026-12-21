@@ -11,6 +11,12 @@ export function createTodoService(db) {
     if (!row) throw new AuthError(404, 'To-do not found.');
     return view(row);
   }
+  function saveOrder(userId, tasks) {
+    const update = db.prepare('UPDATE personal_todos SET position = ? WHERE user_id = ? AND id = ?');
+    tasks.forEach((task, position) => {
+      if (task.position !== position) update.run(position, userId, task.id);
+    });
+  }
   function validate(input) {
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw new AuthError(400, 'Expected a to-do object.');
     if (input.title !== undefined && (typeof input.title !== 'string' || !input.title.trim() || input.title.trim().length > 200)) {
@@ -19,6 +25,9 @@ export function createTodoService(db) {
     if (input.completed !== undefined && typeof input.completed !== 'boolean') throw new AuthError(400, 'Completed must be true or false.');
     if (input.priority !== undefined && !['low', 'medium', 'high'].includes(input.priority)) throw new AuthError(400, 'Priority must be low, medium or high.');
     if (input.notes !== undefined && (typeof input.notes !== 'string' || input.notes.length > 4000)) throw new AuthError(400, 'Notes must be at most 4000 characters.');
+    if (input.relativeTo !== undefined && (typeof input.relativeTo !== 'string' || !input.relativeTo || !['before', 'after'].includes(input.placement) || input.move !== undefined)) {
+      throw new AuthError(400, 'Choose a task and a placement of before or after.');
+    }
     if (input.move !== undefined && !['up', 'down'].includes(input.move)) throw new AuthError(400, 'Move must be up or down.');
   }
   return {
@@ -40,13 +49,23 @@ export function createTodoService(db) {
         const current = get(userId, id);
         db.prepare('UPDATE personal_todos SET title = ?, completed = ?, priority = ?, notes = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND id = ?')
           .run(input.title === undefined ? current.title : input.title.trim(), (input.completed ?? current.completed) ? 1 : 0, input.priority ?? current.priority, input.notes ?? current.notes, userId, id);
-        if (input.move) {
+        if (input.relativeTo !== undefined) {
+          const moved = get(userId, id);
+          const target = get(userId, input.relativeTo);
+          if (moved.completed || target.completed || moved.priority !== target.priority || moved.id === target.id) {
+            throw new AuthError(409, 'Move an in-progress task next to another task of the same priority.');
+          }
+          const tasks = list(userId).filter((task) => task.id !== id);
+          const index = tasks.findIndex((task) => task.id === target.id);
+          tasks.splice(index + (input.placement === 'after' ? 1 : 0), 0, moved);
+          saveOrder(userId, tasks);
+        } else if (input.move) {
           const tasks = list(userId);
           const index = tasks.findIndex((task) => task.id === id);
           const target = index + (input.move === 'up' ? -1 : 1);
           if (target >= 0 && target < tasks.length) {
             [tasks[index], tasks[target]] = [tasks[target], tasks[index]];
-            tasks.forEach((task, position) => db.prepare('UPDATE personal_todos SET position = ? WHERE user_id = ? AND id = ?').run(position, userId, task.id));
+            saveOrder(userId, tasks);
           }
         }
         return get(userId, id);

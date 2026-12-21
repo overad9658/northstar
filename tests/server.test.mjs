@@ -140,7 +140,7 @@ test('complete portfolio workflow remains consistent across persistence and rest
       method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ urgency: 8 }),
     });
     assert.equal(focusConflictResponse.status, 409);
-    assert.match((await focusConflictResponse.json()).error, /Each team can have one project/);
+    assert.match((await focusConflictResponse.json()).error, /Focus Now limit of 1/);
 
     const updatedResponse = await fetch(`${base}/${created.id}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ urgency: 10, moveComment: 'Customer deadline moved forward.' }) });
     assert.equal(updatedResponse.status, 200);

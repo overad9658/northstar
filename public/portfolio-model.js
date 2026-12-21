@@ -46,11 +46,11 @@ export function emptyTeamBoards(selectedPortfolio, teams, selectedTeams) {
     .map((team) => ({ id: team.id, name: team.name, cardCount: Number(team.boardCardCount) }));
 }
 
-export function findFocusNowOccupant(projects, project, impact, urgency) {
-  if (!isFocusProject({ ...project, impact, urgency })) return null;
+export function exceedsFocusLimit(projects, project, impact, urgency, limit = 1) {
+  if (!isFocusProject({ ...project, impact, urgency })) return false;
   const team = String(project.team || '').trim().toLocaleLowerCase();
-  return projects.find((candidate) =>
+  return projects.filter((candidate) =>
     candidate.id !== project.id
     && String(candidate.team || '').trim().toLocaleLowerCase() === team
-    && isFocusProject(candidate)) || null;
+    && isFocusProject(candidate)).length >= limit;
 }

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { openDatabase } from '../database.mjs';
+import { taskSections } from '../public/todo-model.js';
 import { createTodoService } from '../todo-service.mjs';
 import { freePort, startServer, stopServer } from '../support/server-fixture.mjs';
 
@@ -153,4 +154,38 @@ test('to-do service isolates owners on either database backend', { skip: !proces
     todos.delete(id, task.id);
     assert.deepEqual(todos.list(id), []);
   } finally { db.prepare('DELETE FROM users WHERE id = ?').run(id); db.close(); }
+});
+
+test('active tasks retain manual order within priorities and move between sections', (t) => {
+  const db = openDatabase(':memory:');
+  t.after(() => db.close());
+  const user = db.prepare("INSERT INTO users (username, password_hash, role) VALUES (?, '', 'read_only')");
+  const owner = user.run('owner').lastInsertRowid;
+  const other = user.run('other').lastInsertRowid;
+  const todos = createTodoService(db);
+  const add = (title, priority) => todos.create(owner, { title, priority });
+  const a = add('A', 'high');
+  const medium = add('M', 'medium');
+  const b = add('B', 'high');
+  add('C', 'high');
+  const low = add('L', 'low');
+  const sections = () => taskSections(todos.list(owner));
+  const order = () => sections().active.map((task) => task.title);
+  assert.deepEqual(order(), ['C', 'B', 'A', 'M', 'L']);
+  todos.update(owner, a.id, { relativeTo: b.id, placement: 'before' });
+  assert.deepEqual(order(), ['C', 'A', 'B', 'M', 'L']);
+  todos.update(owner, a.id, { relativeTo: b.id, placement: 'after' });
+  assert.deepEqual(order(), ['C', 'B', 'A', 'M', 'L']);
+  todos.update(owner, b.id, { completed: true });
+  assert.deepEqual(order(), ['C', 'A', 'M', 'L']);
+  assert.deepEqual(sections().done.map((task) => task.id), [b.id]);
+  const foreign = todos.create(other, { title: 'Private', priority: 'high' });
+  for (const target of [low, b, foreign]) {
+    assert.throws(() => todos.update(owner, a.id, { relativeTo: target.id, placement: 'after' }), /same priority|not found/);
+  }
+  todos.update(owner, b.id, { completed: false });
+  todos.update(owner, a.id, { priority: 'low' });
+  assert.equal(sections().done.length, 0);
+  assert.equal(order()[2], medium.title);
+  assert.deepEqual(sections().active.map((task) => task.priority), ['high', 'high', 'medium', 'low', 'low']);
 });

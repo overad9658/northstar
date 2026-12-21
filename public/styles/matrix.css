@@ -68,3 +68,4 @@
 .status-swatch.idea { background:#b9ad8f; }
 .project-dot.status-scheduled-idea { --project:#b9ad8f; }
 .project-dot.provisional { opacity:.7; border-style:dashed; }
+.focus-limits-link { color:var(--green); text-underline-offset:2px; }

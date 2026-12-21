@@ -32,9 +32,13 @@
           <label class="field todo-notes-field"><span>Notes (optional)</span><textarea name="notes" maxlength="4000" rows="3" placeholder="Add details or next steps"></textarea></label>
           <button class="button primary" type="submit">Add task</button>
         </form>
-        <p class="todo-empty" id="todo-empty" hidden>No tasks yet. Add your first next step above.</p>
-        <p class="todo-help">Use Move up and Move down to arrange your tasks. Your order is saved automatically.</p>
-        <ul class="todo-list" id="todo-list" aria-label="Your to-do tasks"></ul>
+        <h2 class="todo-heading" id="active-heading">In progress</h2>
+        <p class="todo-help">High priority comes first. Drag the handle or use the move buttons to reorder tasks with the same priority.</p>
+        <p class="todo-empty" id="todo-empty" hidden>No tasks in progress.</p>
+        <ul class="todo-list" id="todo-list" aria-labelledby="active-heading"></ul>
+        <h2 class="todo-heading" id="done-heading">Done</h2>
+        <p class="todo-empty" id="done-empty" hidden>No completed tasks yet.</p>
+        <ul class="todo-list" id="done-list" aria-labelledby="done-heading"></ul>
       </section>
     </main>
   </body>

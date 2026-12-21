@@ -1,4 +1,5 @@
 import {
+  FOCUS_MIN_SCORE,
   IDEA_DEFAULT_SCORE,
   PROJECT_STATUSES,
   SCHEDULE_STAGES,
@@ -30,7 +31,10 @@ export const DEFAULT_PROJECT = Object.freeze({
   archived: 0,
 });
 
-export const FOCUS_LIMIT_MESSAGE = 'This team already has a project in Focus Now. Each team can have one project there; move the team’s current project out first.';
+// SQL equivalent of isFocusProject for persisted projects aliased as p.
+export const FOCUS_CONDITION = `p.archived = 0 AND p.status != 'Complete'
+  AND NOT (p.status = 'Scheduled' AND p.schedule_stage = 'Idea')
+  AND p.impact >= ${FOCUS_MIN_SCORE} AND p.urgency >= ${FOCUS_MIN_SCORE}`;
 
 function invalid(error) {
   return { error };

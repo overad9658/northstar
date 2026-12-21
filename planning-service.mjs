@@ -131,24 +131,23 @@ export function createPlanningService(db) {
         WHERE sp.session_id = ? ORDER BY sp.position, p.id
       `).all(session.id);
       const roomScores = new Map(roomProjects.map((project) => [project.id, project]));
-      const focusProjects = db.prepare("SELECT id, team, status, archived, impact, urgency FROM projects WHERE archived = 0 AND status != 'Complete'").all()
+      const focusProjects = db.prepare(`
+        SELECT p.id, p.status, p.schedule_stage, p.archived, p.impact, p.urgency, t.id AS teamId, t.focus_limit
+        FROM projects p JOIN teams t ON p.team = t.name COLLATE NOCASE
+        WHERE p.archived = 0 AND p.status != 'Complete'
+      `).all()
         .filter((project) => {
           const planned = roomScores.get(project.id);
           return isFocusProject({ ...project, impact: planned?.finalImpact ?? project.impact, urgency: planned?.finalUrgency ?? project.urgency });
         });
-      const focusTeams = new Map();
-      for (const project of focusProjects) {
-        const team = project.team.trim().toLocaleLowerCase();
-        if (!focusTeams.has(team)) focusTeams.set(team, []);
-        focusTeams.get(team).push(project.id);
-      }
-      const duplicateTeamIds = [...focusTeams.values()].filter((ids) => ids.length > 1).flat();
-      if (duplicateTeamIds.length) {
-        const conflicts = duplicateTeamIds.filter((id) => roomScores.has(id));
-        if (conflicts.length) {
-          const placeholders = conflicts.map(() => '?').join(',');
-          db.prepare(`UPDATE planning_session_projects SET status = 'Open', decided_at = NULL WHERE session_id = ? AND project_id IN (${placeholders})`).run(session.id, ...conflicts);
-        }
+      const counts = new Map();
+      for (const { teamId } of focusProjects) counts.set(teamId, (counts.get(teamId) ?? 0) + 1);
+      const conflicts = focusProjects
+        .filter((project) => roomScores.has(project.id) && counts.get(project.teamId) > project.focus_limit)
+        .map((project) => project.id);
+      if (conflicts.length) {
+        const placeholders = conflicts.map(() => '?').join(',');
+        db.prepare(`UPDATE planning_session_projects SET status = 'Open', decided_at = NULL WHERE session_id = ? AND project_id IN (${placeholders})`).run(session.id, ...conflicts);
         return conflicts;
       }
 
@@ -166,7 +165,7 @@ export function createPlanningService(db) {
 
     const room = payload(token);
     if (conflictProjectIds.length) {
-      throw new PlanningError(409, 'Two projects for the same team cannot be placed in Focus Now. Review the highlighted projects and adjust one before completing the room.', { conflictProjectIds, room });
+      throw new PlanningError(409, 'The highlighted projects cannot be placed in Focus Now without exceeding a team limit. Adjust the scores before completing the room.', { conflictProjectIds, room });
     }
     return room;
   }

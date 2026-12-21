@@ -27,12 +27,15 @@
 
       <section class="team-settings-card">
         <header class="settings-card-head">
-          <div><h2>Teams</h2><p>Capacity cannot be set below the people already assigned to a team’s projects.</p></div>
+          <div><h2>Teams</h2><p>Focus Now limits the number of projects a team can have in that quadrant. Set it to 0 to keep the quadrant clear for that team.</p></div>
           <strong id="team-total">0 people total</strong>
         </header>
         <form class="add-team-form" id="add-team-form">
           <label class="field"><span>Team name</span><input name="name" maxlength="50" required placeholder="For example, Platform"></label>
-          <label class="field"><span>People capacity</span><input name="capacity" type="number" min="0" max="9999" step="1" value="0" required></label>
+          <div class="team-limits">
+            <label class="field"><span>People capacity</span><input name="capacity" type="number" min="0" max="9999" step="1" value="0" required></label>
+            <label class="field"><span>Focus Now limit</span><input name="focusLimit" type="number" min="0" max="9999" step="1" value="1" required></label>
+          </div>
           <button class="button primary" type="submit">Add team</button>
         </form>
         <p class="form-error" id="team-form-error" role="alert"></p>

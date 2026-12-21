@@ -3,9 +3,10 @@
 A lightweight, persistent priority matrix for engineering portfolios. Projects are plotted by impact and urgency, ranked with confidence and effort, and saved to SQLite by default, with optional PostgreSQL support. An optional project ID can be shown on the matrix; when omitted, Northstar falls back to the project's initials.
 
 Use **Menu → My to-do list** for personal tasks. Any signed-in user can add, edit,
-complete, reopen, and delete their own tasks. Use **Move up** and **Move down** to save a
-custom order, choose **Low**, **Medium**, or **High** priority, and add optional notes to
-each task. Existing tasks default to Medium priority. Lists are private to each account, including
+complete, reopen, and delete their own tasks and add optional notes. **In progress** shows
+High, Medium, then Low priority. Drag the handle or use **Move up** and **Move down**
+to save a custom order within each priority. Checking a task moves it to **Done**.
+Uncheck it to return it to its priority group. Lists are private to each account, including
 from admins and API tokens, and persist across sign-ins. Personal tasks are excluded from
 shared portfolio backups, activity feeds, and boards. This page requires a real account
 and is unavailable with `AUTH_DISABLED=true`.
@@ -31,7 +32,7 @@ Projects can be Scheduled, Active, On hold, Blocked, or Complete. Scheduled work
 
 Moving a project into Blocked opens a note prompt. The blocker note is stored while the project remains blocked and included in the Active and Blocked status CSV export.
 
-Focus Now allows one non-complete, non-archived project per team. Dragging, editing, or creating a second project for the same team in that quadrant is rejected until that team’s current project is moved out. Planning rooms apply the same per-team rule to tentative placements and reopen conflicting projects for adjustment. Project fill colors show status, and the Team menu filters the portfolio by one or several responsible teams.
+**Focus Now** defaults to one project per team. Select **Team Focus Now limits** on the matrix or open **Teams**. Admins and team managers can set the limit for each team they manage. Zero prevents new placements. Move projects out before lowering the limit below the current count. Ideas, completed projects and archived projects do not count. Planning rooms check the same limits before applying scores. Project fill colors show status, and the Team menu filters the portfolio by one or several responsible teams.
 
 The **Kanban board** in the main menu holds general to dos and project work. Admins can add and rename columns, create cards, optionally link cards to projects, add tags, and move cards between columns by dragging or editing. Use **Filter by project** and **Filter by tag** together to narrow the board; the project filter also offers **General to dos** for cards without a project. Each card can hold multiple notes that admins can add or delete. Opening a card shows its column history and time spent in each column; **Download time in column** exports the same history as CSV, including time in the current column as of export. The matrix hover preview and project editor show how many cards link to each project. Cards remain when a linked project is deleted; the project link is cleared. Read-only users can view the board, notes, and history but cannot change them.
 

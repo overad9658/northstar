@@ -8,7 +8,7 @@ import { apiTokenDialogState } from './api-token-dialog.js';
 import { createDismissGroup } from './dismiss.js';
 import {
   emptyTeamBoards,
-  findFocusNowOccupant,
+  exceedsFocusLimit,
   projectLabel,
   projectStatusClass,
   projectStatusLabel,
@@ -879,10 +879,11 @@ async function endDrag(event) {
   const rect = matrix.getBoundingClientRect();
   const { urgency, impact } = scoresFromPoint(rect, event.clientX, event.clientY);
   if (impact === dragged.project.impact && urgency === dragged.project.urgency) return render();
-  const focusProject = findFocusNowOccupant(state.projects, dragged.project, impact, urgency);
-  if (focusProject) {
+  const team = state.teams.find((item) => item.name.toLowerCase() === dragged.project.team.toLowerCase());
+  const limit = team?.focusLimit ?? 1;
+  if (exceedsFocusLimit(state.projects, dragged.project, impact, urgency, limit)) {
     render();
-    toast(`${dragged.project.team} already has ${focusProject.name} in Focus Now. Move it out first.`);
+    toast(`${dragged.project.team} has reached its Focus Now limit of ${limit}. Check the limit in Teams.`);
     return;
   }
   state.pendingMove = { project: dragged.project, impact, urgency };

@@ -1,8 +1,7 @@
 import { transaction } from './database.mjs';
 import {
   DEFAULT_PROJECT,
-  FOCUS_MIN_SCORE,
-  FOCUS_LIMIT_MESSAGE,
+  FOCUS_CONDITION,
   isFocusProject,
   isIdea,
   scheduledCapacityConflict,
@@ -75,16 +74,18 @@ export function createProjectService(db) {
   }
 
   function validatePlacement(project, projectId = 0) {
-    if (isFocusProject(project) && db.prepare(`
-      SELECT 1 FROM projects
-      WHERE id != ? AND archived = 0 AND status != 'Complete' AND impact >= ? AND urgency >= ?
-        AND team = ? COLLATE NOCASE
-      LIMIT 1
-    `).get(projectId, FOCUS_MIN_SCORE, FOCUS_MIN_SCORE, project.team)) throw new ProjectError(409, FOCUS_LIMIT_MESSAGE);
+    const team = db.prepare('SELECT capacity, focus_limit FROM teams WHERE name = ? COLLATE NOCASE').get(project.team);
+    if (isFocusProject(project)) {
+      const count = db.prepare(`SELECT COUNT(*) AS count FROM projects p
+        WHERE p.id != ? AND p.team = ? COLLATE NOCASE AND ${FOCUS_CONDITION}`).get(projectId, project.team).count;
+      if (count >= team.focus_limit) {
+        throw new ProjectError(409, `${project.team} has reached its Focus Now limit of ${team.focus_limit}. Move a project out or change the limit in Teams.`);
+      }
+    }
     const scheduledError = scheduledCapacityConflict(project);
     if (scheduledError) throw new ProjectError(409, scheduledError);
     const contribution = project.archived || project.status === 'Complete' ? 0 : project.capacity;
-    const total = db.prepare('SELECT capacity AS total FROM teams WHERE name = ? COLLATE NOCASE').get(project.team)?.total ?? 0;
+    const total = team?.capacity ?? 0;
     const occupiedByOthers = db.prepare("SELECT COALESCE(SUM(capacity), 0) AS occupied FROM projects WHERE id != ? AND team = ? COLLATE NOCASE AND archived = 0 AND status != 'Complete'").get(projectId, project.team).occupied;
     const requested = occupiedByOthers + contribution;
     if (requested > total) throw new ProjectError(409, `${project.team} capacity is ${total}, but this change would assign ${requested} people. Reduce a project allocation or increase the team’s capacity first.`);

@@ -198,9 +198,9 @@ curl "http://localhost:3000/api/projects?f.status=Blocked&f.team=Platform&sort=s
 
 | Method | Path | Auth | Purpose |
 | --- | --- | --- | --- |
-| `GET` | `/api/teams` | token endpoint | List teams with their capacity, card, member, and ownership counts (`ownershipCount`; `cardCount` includes archived cards; `boardCardCount` is the unarchived cards on the board). |
-| `POST` | `/api/teams` | token endpoint (admin) | Create a team: `{ "name", "capacity" }`. |
-| `PUT` | `/api/teams/:id` | token endpoint (admin or the team's manager) | Rename or resize a team. |
+| `GET` | `/api/teams` | token endpoint | List teams with their `focusLimit`, capacity, card, member, and ownership counts (`ownershipCount`; `cardCount` includes archived cards; `boardCardCount` is the unarchived cards on the board). |
+| `POST` | `/api/teams` | token endpoint (admin) | Create a team with `name`, `capacity` and optional `focusLimit` (defaults to 1). |
+| `PUT` | `/api/teams/:id` | token endpoint (admin or the team's manager) | Rename or resize a team, or set `focusLimit` (integer 0–9999). Limits below current Focus Now usage return 409. |
 | `DELETE` | `/api/teams/:id` | token endpoint (admin) | Delete a team with no projects, cards, or ownership items. |
 | `GET` | `/api/teams/:id/members` | session | List a team's members. |
 | `POST`, `DELETE` | `/api/teams/:id/members[/:userId]` | admin or the team's manager (session) | Add `{ "userId" }` or remove a member. |

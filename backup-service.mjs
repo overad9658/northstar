@@ -1,5 +1,6 @@
 import { backfillKanbanHistory, transaction } from './database.mjs';
-import { FOCUS_MIN_SCORE } from './public/shared/project-rules.js';
+import { FOCUS_CONDITION } from './project-domain.mjs';
+import { validateFocusLimit } from './team-service.mjs';
 
 const BACKUP_FORMAT = 'northstar-priority-matrix';
 const BACKUP_VERSION = 1;
@@ -60,7 +61,7 @@ function validateBackupDocument(input) {
 
 function prepareRestoreStatements(db) {
   return {
-    team: db.prepare('INSERT INTO teams (id, name, capacity, created_at, updated_at) VALUES (?, ?, ?, ?, ?)'),
+    team: db.prepare('INSERT INTO teams (id, name, capacity, focus_limit, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)'),
     ownership: db.prepare('INSERT INTO team_ownership (id, team_id, name, type, description, contact, url, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'),
     member: db.prepare('INSERT INTO team_members (team_id, user_id) VALUES (?, ?)'),
     project: db.prepare(`
@@ -110,7 +111,7 @@ function prepareRestoreStatements(db) {
 function insertBackupRows(db, backup) {
   const insert = prepareRestoreStatements(db);
   if (backup.teams.length) {
-    for (const row of backup.teams) insert.team.run(row.id, row.name, row.capacity, row.created_at, row.updated_at);
+    for (const row of backup.teams) insert.team.run(row.id, row.name, row.capacity, validateFocusLimit(row.focus_limit === undefined ? 1 : row.focus_limit), row.created_at, row.updated_at);
   } else {
     const occupiedByTeam = new Map();
     for (const row of backup.projects) {
@@ -122,7 +123,7 @@ function insertBackupRows(db, backup) {
     const teams = [...occupiedByTeam.values()].sort((a, b) => a.name.localeCompare(b.name));
     if (!teams.length) teams.push({ name: 'Platform', occupied: 0 });
     const occupied = teams.reduce((sum, team) => sum + team.occupied, 0);
-    teams.forEach((team, index) => insert.team.run(null, team.name, team.occupied + (index === 0 ? Math.max(0, backup.totalCapacity - occupied) : 0), new Date().toISOString(), new Date().toISOString()));
+    teams.forEach((team, index) => insert.team.run(null, team.name, team.occupied + (index === 0 ? Math.max(0, backup.totalCapacity - occupied) : 0), 1, new Date().toISOString(), new Date().toISOString()));
   }
   for (const row of backup.teamOwnership) {
     insert.ownership.run(row.id, row.team_id, row.name, row.type, row.description, row.contact, row.url, row.created_at, row.updated_at);
@@ -178,12 +179,12 @@ function insertBackupRows(db, backup) {
 function verifyPortfolioConstraints(db) {
   const unknownTeam = db.prepare('SELECT p.team FROM projects p LEFT JOIN teams t ON p.team = t.name COLLATE NOCASE WHERE t.id IS NULL LIMIT 1').get();
   if (unknownTeam) throw new Error(`The backup references an unconfigured team: ${unknownTeam.team}.`);
-  const duplicateFocusTeam = db.prepare(`
-    SELECT team FROM projects
-    WHERE archived = 0 AND status != 'Complete' AND impact >= ? AND urgency >= ?
-    GROUP BY team COLLATE NOCASE HAVING COUNT(*) > 1 LIMIT 1
-  `).get(FOCUS_MIN_SCORE, FOCUS_MIN_SCORE);
-  if (duplicateFocusTeam) throw new Error(`The backup gives ${duplicateFocusTeam.team} more than one project in Focus Now.`);
+  const overLimit = db.prepare(`
+    SELECT t.name FROM teams t JOIN projects p ON p.team = t.name COLLATE NOCASE
+    WHERE ${FOCUS_CONDITION}
+    GROUP BY t.id HAVING COUNT(*) > t.focus_limit LIMIT 1
+  `).get();
+  if (overLimit) throw new Error(`The backup exceeds the Focus Now limit for ${overLimit.name}.`);
   if (db.prepare("SELECT 1 FROM projects WHERE status = 'Scheduled' AND schedule_stage != 'Planning' AND capacity > 0 LIMIT 1").get()) {
     throw new Error('The backup assigns people to a Scheduled project that is not in Planning.');
   }

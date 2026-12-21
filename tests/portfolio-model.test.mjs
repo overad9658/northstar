@@ -3,7 +3,7 @@ import test from 'node:test';
 import {
   emptyTeamBoards,
   filterProjects,
-  findFocusNowOccupant,
+  exceedsFocusLimit,
   projectLabel,
   projectStatusClass,
   projectStatusLabel,
@@ -40,9 +40,11 @@ test('portfolio selectors distinguish visible, matrix, and active projects', () 
 
 test('Focus Now conflict previews are team-scoped and ignore the edited project', () => {
   const edited = { ...projects[1], team: 'Platform' };
-  assert.equal(findFocusNowOccupant(projects, edited, 6, 6)?.id, 1);
-  assert.equal(findFocusNowOccupant(projects, edited, 5, 6), null);
-  assert.equal(findFocusNowOccupant(projects, projects[0], 9, 9), null);
+  assert.equal(exceedsFocusLimit(projects, edited, 6, 6), true);
+  assert.equal(exceedsFocusLimit(projects, edited, 6, 6, 2), false);
+  assert.equal(exceedsFocusLimit(projects, projects[0], 9, 9, 0), true);
+  assert.equal(exceedsFocusLimit(projects, edited, 5, 6), false);
+  assert.equal(exceedsFocusLimit(projects, projects[0], 9, 9), false);
 });
 
 test('an empty team view points to the boards of selected teams that only have cards', () => {

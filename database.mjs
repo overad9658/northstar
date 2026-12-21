@@ -423,6 +423,7 @@ function migrateTeams(db) {
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
   `);
+  ensureColumn(db, 'teams', 'focus_limit', 'INTEGER NOT NULL DEFAULT 1 CHECK(focus_limit BETWEEN 0 AND 9999)');
   if (db.prepare('SELECT 1 FROM teams LIMIT 1').get()) return;
   const legacyTotal = db.prepare('SELECT total_capacity AS total FROM portfolio_settings WHERE id = 1').get().total;
   const existingTeams = db.prepare(`

@@ -1,3 +1,4 @@
+import { FOCUS_CONDITION } from './project-domain.mjs';
 import { transaction } from './database.mjs';
 import { ProjectError } from './project-service.mjs';
 
@@ -15,11 +16,18 @@ function validateCapacity(value) {
   return capacity;
 }
 
+export function validateFocusLimit(value) {
+  if (!Number.isInteger(value) || value < 0 || value > 9999) {
+    throw new ProjectError(400, 'Focus Now limit must be a whole number from 0 to 9999.');
+  }
+  return value;
+}
+
 export function createTeamService(db) {
   function list({ includeHidden = true } = {}) {
     const visible = includeHidden ? '1 = 1' : 'p.hidden_from_read_only = 0';
     return db.prepare(`
-      SELECT t.id, t.name, t.capacity,
+      SELECT t.id, t.name, t.capacity, t.focus_limit AS focusLimit,
         COALESCE(SUM(CASE WHEN ${visible} AND p.archived = 0 AND p.status != 'Complete' THEN p.capacity ELSE 0 END), 0) AS occupied,
         COUNT(CASE WHEN ${visible} THEN p.id END) AS projectCount,
         (SELECT COUNT(*) FROM kanban_cards c WHERE c.team_id = t.id) AS cardCount,
@@ -57,7 +65,8 @@ export function createTeamService(db) {
       const name = validateName(input.name);
       const capacity = validateCapacity(input.capacity ?? 0);
       try {
-        const result = db.prepare('INSERT INTO teams (name, capacity) VALUES (?, ?)').run(name, capacity);
+        const limit = validateFocusLimit(input.focusLimit === undefined ? 1 : input.focusLimit);
+        const result = db.prepare('INSERT INTO teams (name, capacity, focus_limit) VALUES (?, ?, ?)').run(name, capacity, limit);
         const id = Number(result.lastInsertRowid);
         return find(id);
       } catch (error) {
@@ -75,7 +84,12 @@ export function createTeamService(db) {
       if (capacity < occupied) throw new ProjectError(409, `${current.name} capacity cannot be lower than the ${occupied} people currently assigned.`);
       try {
         transaction(db, () => {
-          db.prepare('UPDATE teams SET name = ?, capacity = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(name, capacity, id);
+          const limit = input.focusLimit === undefined ? current.focus_limit : validateFocusLimit(input.focusLimit);
+          if (limit < current.focus_limit) {
+            const count = db.prepare(`SELECT COUNT(*) AS count FROM projects p WHERE p.team = ? COLLATE NOCASE AND ${FOCUS_CONDITION}`).get(current.name).count;
+            if (count > limit) throw new ProjectError(409, `Move projects out of Focus Now first. ${current.name} currently has ${count} there.`);
+          }
+          db.prepare('UPDATE teams SET name = ?, capacity = ?, focus_limit = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(name, capacity, limit, id);
           if (name !== current.name) db.prepare('UPDATE projects SET team = ?, updated_at = CURRENT_TIMESTAMP WHERE team = ? COLLATE NOCASE').run(name, current.name);
         });
       } catch (error) {
