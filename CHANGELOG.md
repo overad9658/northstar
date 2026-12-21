@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.8.4](https://github.com/overad9658/northstar/compare/v1.8.3...v1.8.4) (2026-12-21)
+
+
+### Bug Fixes
+
+* tolist and prioritization matrix ([57d86b6](https://github.com/overad9658/northstar/commit/57d86b66041f226c883bc46f00c90de9b3a1b4bd))
+
 ## [1.8.3](https://github.com/overad9658/northstar/compare/v1.8.2...v1.8.3) (2026-12-21)
 
 
