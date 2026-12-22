@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.8.5](https://github.com/overad9658/northstar/compare/v1.8.4...v1.8.5) (2026-12-22)
+
+
+### Bug Fixes
+
+* add clear all done tasks ([86db9dd](https://github.com/overad9658/northstar/commit/86db9ddf149c26e3fa7af81538d127ebf723413a))
+* **progress:** bands stack as rows of tiles, so a long band wraps instead of running down the page ([4c6aac3](https://github.com/overad9658/northstar/commit/4c6aac3c8a2e9429ea184563b7b123def2ae837e))
+
 ## [1.8.4](https://github.com/overad9658/northstar/compare/v1.8.3...v1.8.4) (2026-12-21)
 
 
