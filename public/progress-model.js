@@ -7,6 +7,15 @@ export const BANDS = Object.freeze([
   { id: 'trust', name: 'Trust', hint: 'Whether people can rely on it' },
 ]);
 
+// The bands in reading order, each with its tiles: those with readings first, then those not
+// measured yet, each group in the order given. A band with no tiles is left out.
+export function bandGroups(summaries) {
+  return BANDS.map((band) => {
+    const own = summaries.filter((summary) => (summary.def.band || 'momentum') === band.id);
+    return { band, summaries: [...own.filter((summary) => summary.measured), ...own.filter((summary) => !summary.measured)] };
+  }).filter((group) => group.summaries.length);
+}
+
 const DAY_MS = 86_400_000;
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];

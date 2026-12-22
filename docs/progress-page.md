@@ -7,7 +7,7 @@ and bottom right. The text and the charts point at each other, so one pass answe
 | When | The reader asks | The page answers with |
 | --- | --- | --- |
 | First second | Are we OK? | A headline sentence and one status dot, top left |
-| 1 to 5 seconds | What changed today? | Three bands of tiles, read left to right |
+| 1 to 5 seconds | What changed today? | Three bands of tiles, read top to bottom |
 | 5 to 15 seconds | Why? | A "because" line under each change, linked to the day's report |
 | After 15 seconds | How did we get here? | A focus chart with the full history and a milestone strip |
 | End of the scan | What do I do now? | A "Waiting on you" list at the right of the tiles |
@@ -24,11 +24,12 @@ the count ("1 item is", "2 items are"). The status dot beside it uses the page's
 
 ## 2. What changed today? Three bands
 
-Metrics belong to one of three bands, read left to right as cause and effect: momentum (what
+Metrics belong to one of three bands, read top to bottom as cause and effect: momentum (what
 the team moved forward), health (whether the system is well) and trust (whether people can rely
-on it). Each band is a column. Spacing separates the bands, so they need no headings. The bands
-share one grid: a row of tiles lines up across the bands, and every row is as tall as its
-tallest tile.
+on it). Each band has a small name above it, and its tiles fill rows as wide as the bands' space:
+a band with three tiles is one row, and a band with sixteen wraps onto several. Every row is as
+tall as the band's tallest tile. In each band, tiles with readings come first and tiles not
+measured yet come last, each in their set order.
 
 Each tile has the same layout, so the number sits in the same place in every tile:
 

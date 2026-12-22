@@ -1,6 +1,6 @@
 import { requestJson, showToast } from './browser-utils.js';
 import { renderMarkdown } from './markdown.js';
-import { BANDS, addDays, becauseFor, chartGeometry, formatNumber, headline, longDate, nearestPoint, seriesFor, shortDate, summarize, windowed } from './progress-model.js';
+import { addDays, bandGroups, becauseFor, chartGeometry, formatNumber, headline, longDate, nearestPoint, seriesFor, shortDate, summarize, windowed } from './progress-model.js';
 import { dataTable, el, focusChart, headlineNode, milestoneStrip, needsPanel, reportItem, singleReading, tile } from './progress-view.js';
 
 const app = document.getElementById('progress-app');
@@ -51,18 +51,13 @@ function renderTiles() {
   state.sparks.clear();
   const from = state.latestDate ? addDays(state.latestDate, -29) : undefined;
   let index = 0;
-  // One grid for every band, so a row of tiles lines up across the bands and every row is as tall
-  // as its tallest tile. Each band is a column; its tiles take rows 1, 2, 3 in position order.
-  const used = BANDS.filter((band) => state.summaries.some((summary) => (summary.def.band || 'momentum') === band.id));
-  const columns = used.map((band, column) => {
-    const summaries = state.summaries.filter((summary) => (summary.def.band || 'momentum') === band.id);
-    const group = el(document, 'div', { class: `band band-${band.id}`, role: 'group', 'aria-label': `${band.name}: ${band.hint.toLowerCase()}` });
-    for (const [row, summary] of summaries.entries()) {
+  const groups = bandGroups(state.summaries).map(({ band, summaries }) => {
+    const group = el(document, 'div', { class: `band band-${band.id}`, role: 'group', 'aria-label': `${band.name}: ${band.hint.toLowerCase()}` },
+      el(document, 'h2', { class: 'band-name' }, band.name));
+    for (const summary of summaries) {
       const series = windowed(summary.series, 30, state.latestDate);
       const node = tile(document, summary, { because: because(summary), series, from, to: state.latestDate, index });
       node.style.setProperty('--i', String(index));
-      node.style.setProperty('--col', String(column + 1));
-      node.style.setProperty('--row', String(row + 1));
       index += 1;
       group.appendChild(node);
       // The same box the view drew the sparkline with, so the crosshair lands on its points.
@@ -71,8 +66,7 @@ function renderTiles() {
     }
     return group;
   });
-  bands.style.setProperty('--bands', String(used.length));
-  bands.replaceChildren(...columns);
+  bands.replaceChildren(...groups);
   bands.classList.toggle('reveal', !reducedMotion.matches);
   for (const node of bands.querySelectorAll('.tile')) wireTile(node);
   countUp(bands);

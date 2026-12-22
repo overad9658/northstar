@@ -28,8 +28,9 @@
 .progress-headline { grid-area:headline; min-width:0; }
 .progress-headline:empty { display:none; }
 .progress-needs { grid-area:needs; align-self:start; display:grid; }
-/* One grid for every band: each band is a column, and rows share one height so a row reads across. */
-.bands { grid-area:bands; min-width:0; display:grid; grid-template-columns:repeat(var(--bands, 3), minmax(0,1fr)); grid-auto-rows:1fr; column-gap:36px; row-gap:10px; }
+/* The bands stack in reading order. Each band wraps its tiles into rows that share one height,
+   so a long band adds rows instead of running down the page. */
+.bands { grid-area:bands; min-width:0; display:grid; gap:24px; align-content:start; }
 .focus { grid-area:focus; }
 .reports-section { grid-area:reports; }
 .progress-grid :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
@@ -38,12 +39,13 @@
 .headline { margin:0; display:flex; align-items:baseline; gap:12px; max-width:62ch; font:400 clamp(22px,2.4vw,30px)/1.25 Georgia,serif; letter-spacing:-.01em; color:var(--ink); }
 .status-dot { flex:0 0 auto; width:12px; height:12px; border-radius:50%; background:var(--accent); transform:translateY(-2px); box-shadow:0 0 0 4px var(--accent-soft); }
 
-/* 2. Bands: spacing alone separates them; tiles in a band sit close together. */
-.band { display:contents; }
+/* 2. Bands: a small name over each; tiles in a band sit close together. The name takes the
+   first row, and every row of tiles after it is as tall as the tallest tile in the band. */
+.band { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); grid-template-rows:auto; grid-auto-rows:1fr; gap:10px; }
+.band-name { grid-column:1 / -1; margin:0; color:var(--muted); font-size:12px; font-weight:650; line-height:16px; letter-spacing:.04em; text-transform:uppercase; }
 .tile {
   position:relative; width:100%; min-width:0; padding:14px 16px 12px; border:1px solid var(--tile-line); border-radius:12px; background:var(--tile);
   color:var(--ink); text-align:left; display:grid; grid-template-rows:auto 42px 22px 40px 32px; align-content:start; row-gap:4px; font:inherit;
-  grid-column:var(--col, auto); grid-row:var(--row, auto);
   grid-template-areas:"label" "value" "chip" "spark" "because";
   transition:border-color .15s,background .15s,box-shadow .15s;
 }
@@ -165,8 +167,9 @@
 .progress-empty a { color:var(--ink); }
 
 /* Loading: skeletons hold the layout so nothing jumps when the data arrives. */
-.tile.skeleton,.skeleton-block { min-height:150px; border-color:transparent; background:linear-gradient(100deg,var(--skeleton) 30%,var(--skeleton-shine) 50%,var(--skeleton) 70%) 0 0 / 300% 100%; animation:shimmer 1.4s linear infinite; }
+.tile.skeleton,.skeleton-block,.band-name.skeleton { min-height:150px; border-color:transparent; background:linear-gradient(100deg,var(--skeleton) 30%,var(--skeleton-shine) 50%,var(--skeleton) 70%) 0 0 / 300% 100%; animation:shimmer 1.4s linear infinite; }
 .skeleton-block { min-height:180px; }
+.band-name.skeleton { width:96px; min-height:16px; border-radius:4px; }
 @keyframes shimmer { to { background-position:-150% 0; } }
 
 /* Load: tiles appear in reading order, 40 ms apart. */
@@ -179,16 +182,14 @@
 
 @media (max-width:1100px) {
   .progress-grid { grid-template-columns:minmax(0,1fr) 260px; }
-  .bands { column-gap:24px; }
 }
 /* Phone and narrow tablet: same order, stacked. Headline, waiting on you, bands, chart, reports. */
 @media (max-width:860px) {
   .progress-grid { grid-template-columns:minmax(0,1fr); grid-template-areas:"headline" "needs" "bands" "focus" "reports"; gap:18px; }
-  /* One column; a band is a group, and a wider gap separates the groups. */
-  .bands { display:flex; flex-direction:column; gap:22px; }
-  .band { display:grid; gap:8px; }
+  /* One column of tiles in each band. */
+  .band { grid-template-columns:minmax(0,1fr); grid-auto-rows:auto; gap:8px; }
   .tile {
-    grid-column:auto; grid-row:auto; grid-template-columns:minmax(0,1fr) minmax(0,44%); column-gap:14px;
+    grid-template-columns:minmax(0,1fr) minmax(0,44%); column-gap:14px;
     grid-template-rows:auto auto auto auto; grid-template-areas:"label spark" "value spark" "chip spark" "because because";
   }
   .tile .spark { align-self:center; }

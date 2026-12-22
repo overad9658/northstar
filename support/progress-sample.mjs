@@ -1,6 +1,8 @@
 // Fills a SQLite database with 90 days of sample progress data, for trying the Progress page.
-// Usage: node support/progress-sample.mjs <data directory> [last date, YYYY-MM-DD]
+// Usage: node support/progress-sample.mjs <data directory> [last date, YYYY-MM-DD] [--busy-band]
 // Use a new, empty data directory: it adds sample metrics, reports, milestones and board cards.
+// --busy-band gives the health band 16 tiles, five of them not measured yet, to check that a long
+// band wraps into rows.
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { openDatabase } from '../database.mjs';
@@ -8,9 +10,12 @@ import { createKanbanService } from '../kanban-service.mjs';
 import { createProgressService } from '../progress-service.mjs';
 import { addDays } from '../public/progress-model.js';
 
-const dataDir = resolve(process.argv[2] || '');
-if (!process.argv[2]) { console.error('Usage: node support/progress-sample.mjs <data directory> [last date]'); process.exit(1); }
-const last = process.argv[3] || new Date().toISOString().slice(0, 10);
+const args = process.argv.slice(2);
+const busyBand = args.includes('--busy-band');
+const [dir, lastArg] = args.filter((arg) => !arg.startsWith('--'));
+if (!dir) { console.error('Usage: node support/progress-sample.mjs <data directory> [last date] [--busy-band]'); process.exit(1); }
+const dataDir = resolve(dir);
+const last = lastArg || new Date().toISOString().slice(0, 10);
 mkdirSync(dataDir, { recursive: true });
 const db = openDatabase(join(dataDir, 'northstar.db'));
 const progress = createProgressService(db);
@@ -34,7 +39,22 @@ const defs = [
   ['raw_events', { label: 'Raw events', direction: 'neutral', band: 'health', question: 'How many raw events came in?', hidden: true }],
   ['review_wait', { label: 'Review wait', unit: 'days', direction: 'down_good', band: 'trust', question: 'How long do changes wait for review?' }],
 ];
+// The busy band's extra health metrics: [key, label, unit, direction, base value]. A null base is
+// a metric not measured yet. Their readings are a smooth wave, so they leave the seeded data alone.
+const busy = busyBand ? [
+  ['disk_used', 'Disk used', '%', 'down_good', 62], ['memory_used', 'Memory used', '%', 'down_good', 48],
+  ['error_rate', 'Error rate', '%', 'down_good', 1.2], ['response_time', 'Response time', 'ms', 'down_good', 240],
+  ['failover_time', 'Failover time', 'minutes', 'down_good', null], ['failed_jobs', 'Failed jobs', '', 'down_good', 6],
+  ['backup_age', 'Backup age', 'hours', 'down_good', 9], ['certs_expiring', 'Certificates expiring', '', 'down_good', 3],
+  ['capacity_left', 'Capacity left', '%', 'up_good', null], ['open_incidents', 'Open incidents', '', 'down_good', 4],
+  ['slow_queries', 'Slow queries', '', 'down_good', 14], ['cost_drift', 'Cost drift', '%', 'down_good', null],
+  ['load_test', 'Load test score', '', 'up_good', null],
+] : [];
+for (const [key, label, unit, direction, base] of busy) {
+  defs.push([key, { label, unit, direction, band: 'health', question: `What is the ${label.toLowerCase()}?`, ...(base === null ? { startsWhen: 'the first reading is recorded' } : {}) }]);
+}
 defs.forEach(([key, def], position) => progress.defineMetric(key, { ...def, position }, { actor }));
+const wave = (base, day) => Number((base * (1 + 0.15 * Math.sin(day / 6))).toFixed(Number.isInteger(base) ? 0 : 1));
 
 // Ninety days. The first 40 were worked out later from history; the rest were read on the day.
 const days = 90;
@@ -60,6 +80,7 @@ for (let index = days - 1; index >= 0; index -= 1) {
     ['shipped_total', shipped], ['queue_open', queue], ['unreleased', unreleased], ['alerts_open', alerts],
     ['targets_met', Number(targets.toFixed(1))], ['findings_open', findings], ['review_wait', Number(wait.toFixed(1))],
     ['raw_events', 1000 + day * 3],
+    ...busy.filter(([, , , , base]) => base !== null).map(([key, , , , base]) => [key, wave(base, day)]),
   ];
   // Docs started being counted on the last day, so there is only one reading.
   if (index === 0) readings.push(['docs_written', 3]);

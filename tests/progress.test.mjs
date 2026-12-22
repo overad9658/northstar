@@ -8,7 +8,7 @@ import { createBackupService } from '../backup-service.mjs';
 import { openDatabase } from '../database.mjs';
 import { createKanbanService } from '../kanban-service.mjs';
 import { createProgressService } from '../progress-service.mjs';
-import { becauseFor, chartGeometry, headline, signedChange, summarize, toneOf, changeText, niceTicks } from '../public/progress-model.js';
+import { bandGroups, becauseFor, chartGeometry, headline, signedChange, summarize, toneOf, changeText, niceTicks } from '../public/progress-model.js';
 import { headlineNode, needsPanel, reportItem, singleReading, tile, focusChart, milestoneStrip } from '../public/progress-view.js';
 import { freePort, startServer, stopServer } from '../support/server-fixture.mjs';
 
@@ -273,6 +273,26 @@ test('the progress API follows the token model and the page is served with the C
   assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)/);
   assert.doesNotMatch(html, /style=/);
   assert.match(await readFile('public/index.html', 'utf8'), /href="\/progress.html"/);
+});
+
+test('bands come in reading order, with measured tiles first and empty bands left out', () => {
+  const summary = (key, band, value) => summarize({ key, label: key, direction: 'up_good', band }, value === undefined ? [] : [{ date: '2026-11-03', value }]);
+  const groups = bandGroups([
+    summary('later', 'trust', 1), summary('unset', 'health'), summary('first', 'health', 2),
+    summary('no_band', undefined, 3), summary('second', 'health', 4), summary('also_unset', 'health'),
+  ]);
+  assert.deepEqual(groups.map(({ band, summaries }) => [band.id, summaries.map((item) => item.key)]), [
+    ['momentum', ['no_band']],
+    ['health', ['first', 'second', 'unset', 'also_unset']],
+    ['trust', ['later']],
+  ]);
+});
+
+test('each band wraps its tiles into rows, so a long band never becomes one long column', async () => {
+  const [script, css] = await Promise.all([readFile('public/progress.js', 'utf8'), readFile('public/progress.css', 'utf8')]);
+  assert.doesNotMatch(script, /--(col|row|bands)\b/);
+  assert.doesNotMatch(css, /var\(--(col|row|bands)\b/);
+  assert.match(css, /\.band \{[^}]*grid-template-columns:repeat\(auto-fill,/);
 });
 
 test('a milestone without a metric key is never a cause, on a tile or in the headline', () => {
