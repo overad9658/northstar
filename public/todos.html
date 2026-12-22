@@ -36,7 +36,10 @@
         <p class="todo-help">High priority comes first. Drag the handle or use the move buttons to reorder tasks with the same priority.</p>
         <p class="todo-empty" id="todo-empty" hidden>No tasks in progress.</p>
         <ul class="todo-list" id="todo-list" aria-labelledby="active-heading"></ul>
-        <h2 class="todo-heading" id="done-heading">Done</h2>
+        <div class="todo-heading done-header">
+          <h2 id="done-heading">Done</h2>
+          <div class="todo-actions" id="done-actions"></div>
+        </div>
         <p class="todo-empty" id="done-empty" hidden>No completed tasks yet.</p>
         <ul class="todo-list" id="done-list" aria-labelledby="done-heading"></ul>
       </section>

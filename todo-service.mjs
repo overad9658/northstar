@@ -71,6 +71,13 @@ export function createTodoService(db) {
         return get(userId, id);
       }, { lockKey: `todos:${userId}` });
     },
+    clearCompleted(userId, ids) {
+      if (!Array.isArray(ids) || !ids.length || ids.some((id) => typeof id !== 'string')) {
+        throw new AuthError(400, 'Completed task IDs are required.');
+      }
+      const placeholders = ids.map(() => '?').join(', ');
+      db.prepare(`DELETE FROM personal_todos WHERE user_id = ? AND completed = 1 AND id IN (${placeholders})`).run(userId, ...ids);
+    },
     delete(userId, id) {
       if (!db.prepare('DELETE FROM personal_todos WHERE user_id = ? AND id = ?').run(userId, id).changes) throw new AuthError(404, 'To-do not found.');
     },

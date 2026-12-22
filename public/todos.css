@@ -25,6 +25,9 @@
 @media (max-width:600px) { .todo-add, .todo-edit { grid-template-columns:1fr; }.todo-row { flex-wrap:wrap; }.todo-actions { width:100%; justify-content:flex-end; }.todo-moves { flex-direction:row; width:100%; justify-content:flex-end; }.todo-shell .topbar-actions { flex-wrap:wrap; justify-content:flex-end; } }
 
 .todo-heading { margin:28px 0 0; padding-top:22px; border-top:1px solid var(--line); font:500 22px Georgia,serif; }
+.done-header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; }
+.done-header h2 { margin:0; font:inherit; }
+.done-header .todo-actions { width:auto; flex-wrap:wrap; }
 .todo-heading + .todo-help { margin:6px 0 0; }
 .todo-list:empty { display:none; }
 .todo-grip { padding:10px 5px; color:var(--muted); font-size:22px; cursor:grab; touch-action:none; user-select:none; }

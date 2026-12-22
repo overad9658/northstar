@@ -95,6 +95,12 @@ export function createApi(db, { apiToken = process.env.API_TOKEN, tokenFailuresP
         if (id !== undefined && !/^[A-Za-z0-9-]+$/.test(id)) return json(res, 404, { error: 'Not found.' }), true;
         if (req.method === 'GET' && !id) return json(res, 200, service.list(user.id)), true;
         if (req.method === 'POST' && !id) return json(res, 201, service.create(user.id, await readJson(req, limit))), true;
+        if (service === todos && req.method === 'POST' && id === 'clear-completed') {
+          todos.clearCompleted(user.id, (await readJson(req))?.ids);
+          res.writeHead(204);
+          res.end();
+          return true;
+        }
         if (req.method === 'PUT' && id) return json(res, 200, service.update(user.id, id, await readJson(req, limit))), true;
         if (req.method === 'DELETE' && id) { service.delete(user.id, id); res.writeHead(204); res.end(); return true; }
         return json(res, 405, { error: 'Method not allowed.' }), true;

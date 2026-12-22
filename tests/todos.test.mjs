@@ -189,3 +189,21 @@ test('active tasks retain manual order within priorities and move between sectio
   assert.equal(order()[2], medium.title);
   assert.deepEqual(sections().active.map((task) => task.priority), ['high', 'high', 'medium', 'low', 'low']);
 });
+
+test('clear all removes only selected tasks still completed by the current user', (t) => {
+  const db = openDatabase(':memory:');
+  t.after(() => db.close());
+  const user = db.prepare("INSERT INTO users (username, password_hash, role) VALUES (?, '', 'read_only')");
+  const owner = user.run('owner').lastInsertRowid;
+  const other = user.run('other').lastInsertRowid;
+  const todos = createTodoService(db);
+  const done = (title) => todos.create(owner, { title, completed: true }).id;
+  const foreign = todos.create(other, { title: 'Private', completed: true });
+  const reopened = done('Reopened');
+  const selection = [done('First'), done('Second'), reopened, foreign.id];
+  todos.update(owner, reopened, { completed: false });
+  done('Completed later');
+  todos.clearCompleted(owner, selection);
+  assert.deepEqual(todos.list(owner).map((task) => task.title), ['Completed later', 'Reopened']);
+  assert.deepEqual(todos.list(other), [foreign]);
+});

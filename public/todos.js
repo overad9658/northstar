@@ -134,8 +134,31 @@ function render() {
   $('#todo-summary').textContent = `${active.length} remaining · ${done.length} completed`;
   $('#todo-empty').hidden = active.length > 0;
   $('#done-empty').hidden = done.length > 0;
+  renderDoneActions(done);
   list.replaceChildren(...active.map(taskRow));
   doneList.replaceChildren(...done.map(taskRow));
+}
+
+function renderDoneActions(done) {
+  const actions = $('#done-actions');
+  actions.replaceChildren();
+  if (!done.length) return;
+  const clear = button('Clear all', 'text-danger');
+  clear.addEventListener('click', () => {
+    const confirm = button(`Delete ${done.length} completed ${done.length === 1 ? 'task' : 'tasks'}`, 'text-danger');
+    const cancel = button('Cancel');
+    cancel.addEventListener('click', () => {
+      actions.replaceChildren(clear);
+      clear.focus();
+    });
+    confirm.addEventListener('click', () => void change([confirm, cancel], () => requestJson('/api/todos/clear-completed', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ids: done.map((task) => task.id) }),
+    })));
+    actions.replaceChildren(confirm, cancel);
+    cancel.focus();
+  });
+  actions.append(clear);
 }
 
 function taskRow(task, index, section) {
