@@ -74,19 +74,20 @@ function cookie(req, name) {
   return part ? part.slice(name.length + 1) : '';
 }
 
+// Use the validated route segment for both the cookie name and path. Keep the
+// provider configuration (including certificates and keys) out of this helper.
+const cookieName = (providerId) => `northstar_sso_${providerId}`;
+function correlationCookie(providerId, { sameSite, secure, clear = false }) {
+  const lookupId = clear ? '' : digest(randomBytes(32));
+  const maxAge = clear ? 0 : LOGIN_MS / 1000;
+  const header = `${cookieName(providerId)}=${lookupId}; Path=/api/auth/sso/${providerId}; HttpOnly; SameSite=${sameSite}; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
+  return { header, browserHash: clear ? null : digest(lookupId) };
+}
+
 export function createSsoService(db, auth, config = loadSsoConfig(), { discover = oidc.discovery, fetch: providerFetch = globalThis.fetch } = {}) {
   const providers = new Map(config.providers.map((p) => [p.id, p]));
   const discoveries = new Map();
   const callback = (p) => `${config.publicUrl}/api/auth/sso/${p.id}/callback`;
-  const cookieName = (p) => `northstar_sso_${p.id}`;
-  function correlationCookie(p, { clear = false } = {}) {
-    // Only a single-use lookup ID may leave the server. Never accept caller-supplied cookie data.
-    const lookupId = clear ? '' : digest(randomBytes(32));
-    const secure = config.publicUrl.startsWith('https:');
-    const maxAge = clear ? 0 : LOGIN_MS / 1000;
-    const header = `${cookieName(p)}=${lookupId}; Path=/api/auth/sso/${p.id}; HttpOnly; SameSite=${p.type === 'saml' ? 'None' : 'Lax'}; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
-    return { header, browserHash: clear ? null : digest(lookupId) };
-  }
   async function discovery(p) {
     if (!discoveries.has(p.id)) {
       const authentication = p.tokenEndpointAuthMethod === 'client_secret_basic' ? oidc.ClientSecretBasic(p.clientSecret)
@@ -155,7 +156,8 @@ export function createSsoService(db, auth, config = loadSsoConfig(), { discover 
     async handle(req, res, url) {
       const match = url.pathname.match(/^\/api\/auth\/sso\/([a-z][a-z0-9-]{0,31})\/(login|callback|metadata)$/);
       if (!match) return false;
-      const p = providers.get(match[1]), action = match[2];
+      const [, providerId, action] = match;
+      const p = providers.get(providerId);
       if (!p || auth.disabled) throw new AuthError(404, 'SSO provider not found.');
       if (action === 'metadata') {
         if (p.type !== 'saml') throw new AuthError(404, 'Metadata is available only for SAML providers.');
@@ -164,6 +166,10 @@ export function createSsoService(db, auth, config = loadSsoConfig(), { discover 
         res.end(saml(p).generateServiceProviderMetadata(null, p.publicCert || null)); return true;
       }
       if (auth.setupRequired()) throw new AuthError(409, 'Create the first local admin account before using SSO.');
+      const cookieOptions = {
+        sameSite: p.type === 'saml' ? 'None' : 'Lax',
+        secure: config.publicUrl.startsWith('https:'),
+      };
       if (action === 'login') {
         if (req.method !== 'GET') throw new AuthError(405, 'Method not allowed.');
         db.prepare('DELETE FROM auth_sso_requests WHERE expires_at <= ?').run(Date.now());
@@ -190,20 +196,20 @@ export function createSsoService(db, auth, config = loadSsoConfig(), { discover 
             target = await saml(p, transaction).getAuthorizeUrlAsync(state);
           }
         } catch { throw new AuthError(502, 'Unable to start SSO. Check the provider configuration.'); }
-        const { header, browserHash } = correlationCookie(p);
+        const { header, browserHash } = correlationCookie(providerId, cookieOptions);
         db.prepare('INSERT INTO auth_sso_requests (state, provider_id, browser_hash, payload, expires_at) VALUES (?, ?, ?, ?, ?)')
           .run(state, p.id, browserHash, JSON.stringify(transaction), Date.now() + LOGIN_MS);
         res.setHeader('set-cookie', header);
         redirect(res, target); return true;
       }
       if (req.method !== (p.type === 'saml' ? 'POST' : 'GET')) throw new AuthError(405, 'Method not allowed.');
-      res.setHeader('set-cookie', correlationCookie(p, { clear: true }).header);
+      res.setHeader('set-cookie', correlationCookie(providerId, { ...cookieOptions, clear: true }).header);
       try {
         const body = p.type === 'saml' ? await formBody(req) : null;
         if (!body && url.searchParams.getAll('state').length !== 1) throw new AuthError(401, 'Invalid SSO state.');
         const state = body ? body.RelayState : url.searchParams.get('state');
         const row = db.prepare('DELETE FROM auth_sso_requests WHERE state = ? AND provider_id = ? AND browser_hash = ? AND expires_at > ? RETURNING payload')
-          .get(state || '', p.id, digest(cookie(req, cookieName(p))), Date.now());
+          .get(state || '', p.id, digest(cookie(req, cookieName(providerId))), Date.now());
         if (!row) throw new AuthError(401, 'Invalid or expired SSO request.');
         const transaction = JSON.parse(row.payload);
         if (transaction.configFingerprint !== digest(JSON.stringify(config))) throw new AuthError(401, 'SSO configuration has changed. Start a new sign-in.');

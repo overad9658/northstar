@@ -178,10 +178,16 @@ test('SAML accepts signed assertions and rejects replay, unsolicited, tampered a
     const metadata = response(); await service.handle(request(), metadata, new URL('https://app.example/api/auth/sso/saml/metadata'));
     assert.match(metadata.body, /WantAssertionsSigned="true"/); assert.match(metadata.body, /northstar-sp/);
     const flow = await start(service, 'saml', '//evil.example');
-    assert.match(flow.res.headers['set-cookie'], /SameSite=None.*Secure/);
-    assert.equal((await finish(flow, {}, '')).headers.location, '/login.html?ssoError=1');
+    const attributes = 'Path=/api/auth/sso/saml; HttpOnly; SameSite=None';
+    const cleared = `northstar_sso_saml=; ${attributes}; Max-Age=0; Secure`;
+    assert.match(flow.cookie, /^northstar_sso_saml=[a-f0-9]{64}$/);
+    assert.equal(flow.res.headers['set-cookie'], `${flow.cookie}; ${attributes}; Max-Age=600; Secure`);
+    const rejected = await finish(flow, {}, '');
+    assert.equal(rejected.headers.location, '/login.html?ssoError=1');
+    assert.equal(rejected.headers['set-cookie'], cleared);
     const signedIn = await finish(flow, {}, flow.cookie, createSsoService(db, auth, config));
     assert.equal(signedIn.headers.location, '/');
+    assert.ok(signedIn.headers['set-cookie'].includes(cleared));
     assert.ok(signedIn.headers['set-cookie'].some((c) => c.startsWith('northstar_session=')));
     assert.equal(db.prepare("SELECT role FROM users WHERE password_hash = ''").get().role, 'read_only');
     assert.equal((await finish(flow)).headers.location, '/login.html?ssoError=1');
