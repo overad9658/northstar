@@ -197,7 +197,9 @@ it after switching to transfer portfolio data; accounts, sign-in sessions, API t
 settings are not part of that backup and must be configured separately.
 
 PostgreSQL integration tests run when `TEST_DATABASE_URL` points to a dedicated empty test
-database. They replace portfolio data, so never use a production database:
+database. With this variable set, `pnpm test` and `pnpm check` run test files one at a time
+because backup tests replace portfolio data. Never use a production database or share a test
+database between concurrent test runs.
 
 ```sh
 TEST_DATABASE_URL='postgresql://northstar:password@localhost:5432/northstar_test' pnpm test
