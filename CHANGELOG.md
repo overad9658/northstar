@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.8.7](https://github.com/overad9658/northstar/compare/v1.8.6...v1.8.7) (2026-12-28)
+
+
+### Bug Fixes
+
+* sso clear text storage ([86763e3](https://github.com/overad9658/northstar/commit/86763e38c4df18d42dd2cdeedbd6bc22d3eb6436))
+
 ## [1.8.6](https://github.com/overad9658/northstar/compare/v1.8.5...v1.8.6) (2026-12-28)
 
 
