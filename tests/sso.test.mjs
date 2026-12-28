@@ -230,8 +230,20 @@ test('GitHub sign-in binds state and PKCE, prevents replay and enforces signup f
   const finish = async (flow, cookie = flow.cookie) => { const res = response(); await service.handle(request('GET', cookie), res, new URL(`https://app.example/api/auth/sso/github/callback?code=valid&state=${flow.url.searchParams.get('state')}`)); return res; };
   try {
     const flow = await begin();
-    assert.equal((await finish(flow, '')).headers.location, '/login.html?ssoError=1'); assert.equal(calls, 0);
+    const lookupId = flow.cookie.split('=')[1];
+    assert.match(lookupId, /^[a-f0-9]{64}$/);
+    assert.match(flow.res.headers['set-cookie'], /HttpOnly; SameSite=Lax; Max-Age=600; Secure$/);
+    const row = db.prepare('SELECT browser_hash, payload FROM auth_sso_requests WHERE state = ?').get(flow.url.searchParams.get('state'));
+    assert.equal(row.browser_hash, createHash('sha256').update(lookupId).digest('hex'));
+    assert.ok(!row.payload.includes(lookupId));
+    for (const invalid of ['', 'northstar_sso_github=' + row.browser_hash]) {
+      const rejected = await finish(flow, invalid);
+      assert.equal(rejected.headers.location, '/login.html?ssoError=1');
+      assert.match(rejected.headers['set-cookie'], /^northstar_sso_github=; .*Max-Age=0; Secure$/);
+      assert.equal(calls, 0);
+    }
     const signedIn = await finish(flow); assert.equal(signedIn.headers.location, '/teams.html');
+    assert.ok(signedIn.headers['set-cookie'].some(value => /^northstar_sso_github=; .*Max-Age=0; Secure$/.test(value)));
     const session = signedIn.headers['set-cookie'].find(c => c.startsWith('northstar_session=')).split(';')[0];
     const user = auth.userForRequest(request('GET', session)); assert.equal(user.role, 'read_only'); assert.notEqual(user.username, 'owner');
     assert.equal((await finish(flow)).headers.location, '/login.html?ssoError=1'); assert.equal(calls, 2);

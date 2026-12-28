@@ -79,9 +79,13 @@ export function createSsoService(db, auth, config = loadSsoConfig(), { discover 
   const discoveries = new Map();
   const callback = (p) => `${config.publicUrl}/api/auth/sso/${p.id}/callback`;
   const cookieName = (p) => `northstar_sso_${p.id}`;
-  function correlationCookie(res, p, value, maxAge) {
+  function correlationCookie(p, { clear = false } = {}) {
+    // Only a single-use lookup ID may leave the server. Never accept caller-supplied cookie data.
+    const lookupId = clear ? '' : digest(randomBytes(32));
     const secure = config.publicUrl.startsWith('https:');
-    res.setHeader('set-cookie', `${cookieName(p)}=${value}; Path=/api/auth/sso/${p.id}; HttpOnly; SameSite=${p.type === 'saml' ? 'None' : 'Lax'}; Max-Age=${maxAge}${secure ? '; Secure' : ''}`);
+    const maxAge = clear ? 0 : LOGIN_MS / 1000;
+    const header = `${cookieName(p)}=${lookupId}; Path=/api/auth/sso/${p.id}; HttpOnly; SameSite=${p.type === 'saml' ? 'None' : 'Lax'}; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
+    return { header, browserHash: clear ? null : digest(lookupId) };
   }
   async function discovery(p) {
     if (!discoveries.has(p.id)) {
@@ -164,7 +168,7 @@ export function createSsoService(db, auth, config = loadSsoConfig(), { discover 
         if (req.method !== 'GET') throw new AuthError(405, 'Method not allowed.');
         db.prepare('DELETE FROM auth_sso_requests WHERE expires_at <= ?').run(Date.now());
         if (db.prepare('SELECT COUNT(*) AS count FROM auth_sso_requests').get().count >= 1000) throw new AuthError(429, 'Too many pending sign-ins. Try again later.');
-        const state = random(), browserToken = random();
+        const state = random();
         const transaction = { returnTo: safeReturnTo(url.searchParams.get('returnTo')), createdAt: Date.now(), configFingerprint: digest(JSON.stringify(config)) };
         let target;
         try {
@@ -186,12 +190,14 @@ export function createSsoService(db, auth, config = loadSsoConfig(), { discover 
             target = await saml(p, transaction).getAuthorizeUrlAsync(state);
           }
         } catch { throw new AuthError(502, 'Unable to start SSO. Check the provider configuration.'); }
+        const { header, browserHash } = correlationCookie(p);
         db.prepare('INSERT INTO auth_sso_requests (state, provider_id, browser_hash, payload, expires_at) VALUES (?, ?, ?, ?, ?)')
-          .run(state, p.id, digest(browserToken), JSON.stringify(transaction), Date.now() + LOGIN_MS);
-        correlationCookie(res, p, browserToken, LOGIN_MS / 1000);
+          .run(state, p.id, browserHash, JSON.stringify(transaction), Date.now() + LOGIN_MS);
+        res.setHeader('set-cookie', header);
         redirect(res, target); return true;
       }
       if (req.method !== (p.type === 'saml' ? 'POST' : 'GET')) throw new AuthError(405, 'Method not allowed.');
+      res.setHeader('set-cookie', correlationCookie(p, { clear: true }).header);
       try {
         const body = p.type === 'saml' ? await formBody(req) : null;
         if (!body && url.searchParams.getAll('state').length !== 1) throw new AuthError(401, 'Invalid SSO state.');
@@ -245,11 +251,9 @@ export function createSsoService(db, auth, config = loadSsoConfig(), { discover 
           if (profile.nameIDFormat === 'urn:oasis:names:tc:SAML:2.0:nameid-format:transient') throw new AuthError(401, 'SAML requires a stable NameID.');
         }
         const userId = provision(p, issuer, subject);
-        correlationCookie(res, p, '', 0);
         auth.establishSession(userId, req, res);
         redirect(res, transaction.returnTo);
       } catch {
-        correlationCookie(res, p, '', 0);
         redirect(res, '/login.html?ssoError=1');
       }
       return true;
