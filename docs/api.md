@@ -112,6 +112,19 @@ curl -b cookies.txt -X POST http://localhost:3000/api/api-tokens \
 { "id": 3, "name": "Reporting agent", "scope": "read", "createdAt": "2026-01-05 10:00:00", "lastUsedAt": null, "revokedAt": null, "token": "northstar_…" }
 ```
 
+## Agent memory
+
+Only named bearer tokens with a signed-in creator can access that creator’s
+notes marked **Agent memory**. Ordinary notes and notes belonging to other users
+return 404. Use **My notes** to revoke access or delete a note.
+
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/api/memory?q=term` | read or write | Search titles and bodies, case-insensitive. Omit `q` for all summaries, newest first. |
+| `GET` | `/api/memory/:id` | read or write | Read one memory including its full Markdown body. |
+| `POST` | `/api/memory` | write | Create a marked note with `title` (1–200 characters) and optional `body` (up to 50,000 characters). |
+| `PUT` | `/api/memory/:id` | write | Update a marked note. Supply `title` and optionally `body`. |
+
 ## Projects
 
 | Method | Path | Auth | Purpose |

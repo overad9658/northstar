@@ -30,7 +30,7 @@ const DOCS = Object.freeze({
 
 // Lookup filters from the query string; absent parameters are left out.
 // Requests that never change projects, the board or teams; every other committed write is published.
-const UNPUBLISHED_PATHS = ['/api/auth/', '/api/users', '/api/admin/', '/api/api-token', '/api/events', '/api/todos', '/api/notes', '/api/progress'];
+const UNPUBLISHED_PATHS = ['/api/auth/', '/api/users', '/api/admin/', '/api/api-token', '/api/events', '/api/todos', '/api/notes', '/api/memory', '/api/progress'];
 const isPublishedWrite = (req, res, url) => !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && res.statusCode < 300
   && !UNPUBLISHED_PATHS.some((path) => url.pathname.startsWith(path));
 
@@ -117,6 +117,27 @@ export function createApi(db, { apiToken = process.env.API_TOKEN, tokenFailuresP
       }
       const bearerAccess = bearer ? apiTokenAccess(db, req, { apiToken }) : null;
       if (bearer && !bearerAccess) tokenFailures.fail(clientIp);
+      const memory = url.pathname.match(/^\/api\/memory(?:\/([A-Za-z0-9-]+))?$/);
+      if (memory) {
+        res.setHeader('cache-control', 'no-store');
+        if (!bearerAccess) throw new AuthError(401, 'A valid bearer token is required.');
+        const owner = bearerAccess.createdBy?.id;
+        if (auth.disabled || !bearerAccess.tokenId || !owner) throw new AuthError(403, 'Memory requires a named token created by a signed-in user.');
+        const id = memory[1];
+        if (req.method === 'GET') {
+          const result = id ? notes.getMemory(owner, id) : notes.searchMemory(owner, url.searchParams.get('q') ?? '');
+          return json(res, 200, result), true;
+        }
+        if (bearerAccess.scope !== 'write') throw new AuthError(403, 'This API token is read-only.');
+        if (req.method === 'POST' && !id) {
+          const input = await readJson(req, 310_000);
+          return json(res, 201, notes.create(owner, { ...input, agentMemory: true })), true;
+        }
+        if (req.method === 'PUT' && id) {
+          return json(res, 200, notes.update(owner, id, await readJson(req, 310_000), { memoryOnly: true })), true;
+        }
+        return json(res, 405, { error: 'Method not allowed.' }), true;
+      }
       if (url.pathname === '/api/token/self') {
         if (req.method !== 'GET') return json(res, 405, { error: 'Method not allowed.' }), true;
         if (!bearerAccess) {

@@ -101,3 +101,39 @@ test('note service isolates owners on either database backend', { skip: !process
     assert.deepEqual(notes.list(id), []);
   } finally { db.prepare('DELETE FROM users WHERE id = ?').run(id); db.close(); }
 });
+
+test('memory belongs to the named token creator and cannot expose other notes', async (t) => {
+  const { send } = fixture(t);
+  const cookie = (response) => ({ cookie: response.headers['set-cookie'].at(-1).split(';')[0] });
+  const password = 'a good long password';
+  const admin = cookie(await send('/api/auth/setup', 'POST', {}, { username: 'admin', password }));
+  await send('/api/users', 'POST', admin, { username: 'other', password, role: 'admin' });
+  const other = cookie(await send('/api/auth/login', 'POST', {}, { username: 'other', password }));
+  const token = (await send('/api/api-tokens', 'POST', admin, { name: 'agent', scope: 'write' })).data;
+  const agent = { authorization: 'Bearer ' + token.token };
+  const base = '/api/memory';
+  assert.equal((await send(base, 'GET', admin)).status, 401);
+  assert.equal((await send(base, 'GET', { authorization: 'Bearer shared-token' })).status, 403);
+  assert.equal((await send('/api/notes', 'GET', agent)).status, 401);
+  const note = { title: 'Remember this', body: 'Sensitive preference', agentMemory: true };
+  const foreign = (await send('/api/notes', 'POST', other, note)).data;
+  const personal = (await send('/api/notes', 'POST', admin, { title: 'Hidden' })).data;
+  assert.equal(personal.agentMemory, false);
+  assert.deepEqual((await send(base, 'GET', agent)).data, []);
+  for (const id of [foreign.id, personal.id]) {
+    assert.equal((await send(base + '/' + id, 'GET', agent)).status, 404);
+    assert.equal((await send(base + '/' + id, 'PUT', agent, note)).status, 404);
+  }
+  const path = '/api/notes/' + personal.id;
+  assert.equal((await send(path, 'PUT', admin, { ...note, agentMemory: 'false' })).status, 400);
+  await send(path, 'PUT', admin, note);
+  const hits = await send(base + '?q=preference', 'GET', agent);
+  assert.equal(hits.headers['cache-control'], 'no-store');
+  assert.deepEqual(hits.data.map(item => item.id), [personal.id]);
+  assert.equal((await send(base + '/' + personal.id, 'DELETE', agent)).status, 405);
+  for (const endpoint of ['/api/backup', '/api/activity']) {
+    assert.doesNotMatch(JSON.stringify((await send(endpoint, 'GET', admin)).data), /Sensitive preference/);
+  }
+  await send('/api/api-tokens/' + token.id, 'DELETE', admin);
+  assert.equal((await send(base, 'GET', agent)).status, 401);
+});

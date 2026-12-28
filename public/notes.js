@@ -5,6 +5,7 @@ import { searchNotes } from './note-search.js';
 const form = $('#editor');
 const title = $('#title');
 const body = $('#body');
+const memory = $('#memory');
 const search = $('#search');
 const preview = $('#preview');
 const rendered = $('#rendered');
@@ -19,7 +20,8 @@ let selected = null;
 let busy = false;
 
 function dirty() {
-  return title.value !== (selected?.title ?? '') || body.value !== (selected?.body ?? '');
+  return memory.checked !== (selected?.agentMemory ?? false)
+    || title.value !== (selected?.title ?? '') || body.value !== (selected?.body ?? '');
 }
 
 function renderList() {
@@ -34,7 +36,7 @@ function renderList() {
     const snippet = document.createElement('span');
     snippet.textContent = excerpt;
     const edited = document.createElement('small');
-    edited.textContent = date.format(new Date(note.updatedAt));
+    edited.textContent = date.format(new Date(note.updatedAt)) + (note.agentMemory ? ' · Agent memory' : '');
     button.append(heading, snippet, edited);
     if (note.id === selected?.id) button.setAttribute('aria-current', 'true');
     button.addEventListener('click', () => {
@@ -61,6 +63,7 @@ function setPreview(show) {
 
 function openNote(note) {
   selected = note;
+  memory.checked = note?.agentMemory ?? false;
   title.value = note?.title ?? '';
   body.value = note?.body ?? '';
   error.textContent = '';
@@ -112,7 +115,7 @@ form.addEventListener('submit', (event) => {
     const note = await requestJson(selected ? `/api/notes/${selected.id}` : '/api/notes', {
       method: selected ? 'PUT' : 'POST',
       headers: { ...ownerHeaders, 'content-type': 'application/json' },
-      body: JSON.stringify({ title: title.value, body: body.value }),
+      body: JSON.stringify({ title: title.value, body: body.value, agentMemory: memory.checked }),
     });
     notes = [note, ...notes.filter((item) => item.id !== note.id)];
     if (!searchNotes([note], search.value).length) search.value = '';

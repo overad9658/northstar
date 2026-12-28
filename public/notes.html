@@ -22,7 +22,7 @@
       <section class="settings-intro">
         <p class="eyebrow">Personal workspace</p>
         <h1>My notes</h1>
-        <p class="subtitle">Only you can see these notes.</p>
+        <p class="subtitle">Notes are private by default. Your named API tokens can read notes marked as agent memory. Write tokens can also edit them.</p>
       </section>
       <p class="form-error" role="alert" id="error"></p>
       <section id="workspace" aria-label="Notes" hidden>
@@ -36,6 +36,7 @@
           <div class="note-tools">
             <button class="button secondary" type="button" id="preview" aria-pressed="false">Preview</button>
             <span role="status" id="status"></span>
+            <label class="memory-option"><input type="checkbox" id="memory"> Agent memory</label>
             <button class="text-danger" type="button" id="delete">Delete</button>
             <button class="button primary" title="Save (Ctrl or ⌘ + S)" id="save">Save</button>
           </div>

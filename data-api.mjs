@@ -39,7 +39,7 @@ export function apiTokenAccess(db, req, { apiToken = process.env.API_TOKEN } = {
   if (!row) return null;
   db.prepare("UPDATE api_tokens SET last_used_at = CURRENT_TIMESTAMP WHERE id = ? AND (last_used_at IS NULL OR last_used_at < datetime('now', ?))")
     .run(row.id, '-60 seconds');
-  return { name: row.name, scope: row.scope, createdBy: row.createdById ? { id: row.createdById, username: row.createdByName } : null };
+  return { tokenId: row.id, name: row.name, scope: row.scope, createdBy: row.createdById ? { id: row.createdById, username: row.createdByName } : null };
 }
 
 export function isApiTokenAuthorized(db, req, options) {

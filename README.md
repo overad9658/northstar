@@ -14,7 +14,12 @@ and is unavailable with `AUTH_DISABLED=true`.
 Use **Menu → My notes** to write private Markdown notes. Save with **Ctrl+S** or
 **⌘S** and search saved titles and text as you type. Search runs in your browser.
 Like personal tasks, notes require a signed-in account and are excluded from
-shared backups, activity feeds, and API token access.
+shared backups and activity feeds.
+
+To share a note with your agents, check **Agent memory** and save. All named
+tokens you created can read marked notes. Write tokens can also create and edit
+memories. Uncheck the box and save to stop future access to a note. Existing
+notes start private. See [agent memory tools](mcp/README.md#agent-memory).
 
 ## Screenshots
 

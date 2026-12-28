@@ -344,6 +344,7 @@ function createRelatedTables(db) {
       }
     });
   }
+  ensureColumn(db, 'personal_notes', 'agent_memory', 'INTEGER NOT NULL DEFAULT 0 CHECK(agent_memory IN (0, 1))');
   ensureColumn(db, 'api_tokens', 'created_by', 'INTEGER REFERENCES users(id) ON DELETE SET NULL');
   ensureColumn(db, 'portfolio_settings', 'api_token_hash', "TEXT NOT NULL DEFAULT ''");
   ensureColumn(db, 'portfolio_settings', 'api_token_created_at', 'TEXT');

@@ -51,7 +51,7 @@ test('every tool works against a running Northstar with a write token', async (t
   const { client, call } = await connect(t, { baseUrl, token: writeToken });
 
   const names = (await client.listTools()).tools.map((tool) => tool.name).sort();
-  assert.deepEqual(names, ['add_card_note', 'add_milestone', 'apply_view', 'archive_card', 'audit_board', 'decide_card', 'define_metric', 'export_board', 'export_progress', 'get_activity', 'get_board', 'get_card', 'get_card_by_key', 'get_metrics', 'get_needs_you', 'get_project', 'get_report', 'get_sequence', 'list_cards', 'list_constraints', 'list_milestones', 'list_projects', 'list_reports', 'list_teams', 'list_views', 'move_card', 'move_project', 'record_metrics', 'record_sequence_run', 'remove_metric', 'restore_card', 'set_constraint_stage', 'set_needs_you', 'set_ranks', 'set_sequence_design', 'set_team', 'status_export', 'upsert_card', 'upsert_constraint', 'upsert_project', 'upsert_report']);
+  assert.deepEqual(names, ['add_card_note', 'add_milestone', 'apply_view', 'archive_card', 'audit_board', 'create_memory', 'decide_card', 'define_metric', 'export_board', 'export_progress', 'get_activity', 'get_board', 'get_card', 'get_card_by_key', 'get_memory', 'get_metrics', 'get_needs_you', 'get_project', 'get_report', 'get_sequence', 'list_cards', 'list_constraints', 'list_milestones', 'list_projects', 'list_reports', 'list_teams', 'list_views', 'move_card', 'move_project', 'record_metrics', 'record_sequence_run', 'remove_metric', 'restore_card', 'search_memory', 'set_constraint_stage', 'set_needs_you', 'set_ranks', 'set_sequence_design', 'set_team', 'status_export', 'update_memory', 'upsert_card', 'upsert_constraint', 'upsert_project', 'upsert_report']);
 
   const team = await call('set_team', { name: 'Platform Ops', capacity: 4 });
   assert.equal(team.isError, false, team.text);
@@ -225,12 +225,12 @@ test('a read token keeps read tools and drops write tools after the first refusa
   await new Promise((resolve) => setTimeout(resolve, 50));
   assert.equal(changed, true);
   const names = (await client.listTools()).tools.map((tool) => tool.name);
-  assert.ok(['list_projects', 'audit_board', 'export_board'].every((name) => names.includes(name)));
-  assert.ok(!names.some((name) => ['upsert_project', 'move_project', 'upsert_card', 'move_card', 'add_card_note', 'decide_card', 'set_team', 'archive_card', 'restore_card', 'record_metrics', 'define_metric', 'upsert_report', 'add_milestone', 'set_needs_you', 'remove_metric', 'set_ranks', 'record_sequence_run', 'set_sequence_design'].includes(name)));
+  assert.ok(['search_memory', 'get_memory', 'list_projects', 'audit_board', 'export_board'].every((name) => names.includes(name)));
+  assert.ok(!names.some((name) => ['create_memory', 'update_memory', 'upsert_project', 'move_project', 'upsert_card', 'move_card', 'add_card_note', 'decide_card', 'set_team', 'archive_card', 'restore_card', 'record_metrics', 'define_metric', 'upsert_report', 'add_milestone', 'set_needs_you', 'remove_metric', 'set_ranks', 'record_sequence_run', 'set_sequence_design'].includes(name)));
   assert.ok(['get_metrics', 'get_report', 'list_reports', 'list_milestones', 'get_needs_you', 'export_progress', 'get_sequence'].every((name) => names.includes(name)));
 
   const declared = await connect(t, { baseUrl, token: readToken, scope: 'read' });
-  assert.equal((await declared.client.listTools()).tools.length, 21);
+  assert.equal((await declared.client.listTools()).tools.length, 23);
 });
 
 test('a bad token is refused with the API status, and the token never appears in errors', async (t) => {
@@ -429,4 +429,26 @@ test('a card is read and updated by its numeric id, with limits and the decision
   for (const name of ['upsert_card', 'move_card', 'set_needs_you']) assert.match(described[name], /get_board with the teamId \(from list_teams\)/, name);
   assert.match(described.upsert_card, /"options": \["Merge", "Wait"\]/);
   assert.match((await call('move_card', { id: cardId, column: 'Needs review' })).text, /Data Ops has no column "Needs review"\. Its columns: Backlog, Review\./);
+});
+
+test('memory tools respect note opt-in and token scope across sessions', async (t) => {
+  const { baseUrl, send, owner, token } = await startNorthstar(t);
+  const writer = await connect(t, { baseUrl, token: await token('Writer', 'write') });
+  const reader = await connect(t, { baseUrl, token: await token('Reader', 'read') });
+  const privateNote = await send('/api/notes', 'POST', { title: 'Personal' }, owner);
+  assert.deepEqual((await reader.call('search_memory')).value, []);
+  assert.match((await writer.call('get_memory', { id: privateNote.id })).text, /404/);
+  const note = { title: 'Deployments', body: 'Use staging first' };
+  assert.match((await writer.call('update_memory', { id: privateNote.id, ...note })).text, /404/);
+  assert.match((await reader.call('create_memory', note)).text, /403/);
+  const { id } = (await writer.call('create_memory', note)).value;
+  assert.deepEqual((await reader.call('search_memory', { query: 'STAGING' })).value.map(item => item.id), [id]);
+  assert.equal((await reader.call('get_memory', { id })).value.body, note.body);
+  const updated = await writer.call('update_memory', { id, ...note, body: 'Check logs' });
+  assert.equal(updated.value.body, 'Check logs');
+  const saved = (await send('/api/notes', 'GET', undefined, owner)).find(item => item.id === id);
+  assert.equal(saved.agentMemory, true);
+  await send('/api/notes/' + id, 'PUT', { ...saved, agentMemory: false }, owner);
+  assert.match((await writer.call('get_memory', { id })).text, /404/);
+  assert.deepEqual((await reader.call('search_memory')).value, []);
 });

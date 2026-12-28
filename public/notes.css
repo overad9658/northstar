@@ -14,6 +14,7 @@
 #editor { padding:clamp(16px,3vw,36px); display:flex; flex-direction:column; min-width:0; }
 .note-tools { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
 #status { margin-right:auto; }
+.memory-option { display:flex; align-items:center; gap:5px; font-size:14px; cursor:pointer; }
 #title, #body { background:transparent; color:var(--ink); border:0; width:100%; padding:8px 2px; }
 #title { margin:24px 0 10px; font:500 clamp(26px,3vw,36px) Georgia,serif; }
 #body, #rendered { flex:1; min-height:42vh; font:16px/1.7 system-ui,sans-serif; }

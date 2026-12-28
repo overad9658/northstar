@@ -39,10 +39,29 @@ The token comes from your environment, so it is not written into the file:
 }
 ```
 
+## Agent memory
+
+In **My notes**, check **Agent memory** and save a note to make it available
+across sessions. All named tokens created by that account share these memories.
+Legacy and environment tokens cannot access them. Agents retrieve memories on
+demand. For example, add this to your agent instructions:
+
+> Before planning a deployment, search Northstar memory for the project name
+> and read relevant notes. When I ask you to remember a decision, update the
+> matching note or create one if needed.
+
+Review agent-created notes in **My notes**. Clear **Agent memory** and save to
+keep a note private again, or delete the note there. This cannot erase content
+an agent has already retrieved.
+
 ## Tools
 
 | Tool | Access | What it does |
 |---|---|---|
+| `search_memory` | read | Search titles and bodies with optional `query`, returning IDs and excerpts |
+| `get_memory` | read | Read one memory by `id` |
+| `create_memory` | write | Save a new memory with `title` and Markdown `body` |
+| `update_memory` | write | Replace a memory by `id` with the supplied `title` and `body` |
 | `list_projects` | read | List projects, optionally by `projectId`, `externalUrl` or `stage` (`Idea` lists the ideas) |
 | `get_project` | read | One project by `id` |
 | `list_cards` | read | Kanban cards across boards by `key`, `externalUrl`, `projectId`, `teamId`, `assignee`, `tag`, `source` or `decision: "open"`. Archived cards appear only with `archived: "include"` or `"only"`. `sort: "rank"` orders by rank, unranked last; `sort: "constraint"` orders by constraint rank, then rating. |
