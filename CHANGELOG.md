@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.8.8](https://github.com/overad9658/northstar/compare/v1.8.7...v1.8.8) (2026-12-28)
+
+
+### Bug Fixes
+
+* isolate cookie construction ([71c598d](https://github.com/overad9658/northstar/commit/71c598d043316d66fefcfcbae2ed17d67854fe77))
+
 ## [1.8.7](https://github.com/overad9658/northstar/compare/v1.8.6...v1.8.7) (2026-12-28)
 
 
