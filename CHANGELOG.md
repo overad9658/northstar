@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.8.6](https://github.com/overad9658/northstar/compare/v1.8.5...v1.8.6) (2026-12-28)
+
+
+### Bug Fixes
+
+* notes as agent context ([3efb235](https://github.com/overad9658/northstar/commit/3efb235a2526a96cb5f51e1ac7461befcb0c5efe))
+
 ## [1.8.5](https://github.com/overad9658/northstar/compare/v1.8.4...v1.8.5) (2026-12-22)
 
 
