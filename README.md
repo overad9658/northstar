@@ -205,6 +205,48 @@ database between concurrent test runs.
 TEST_DATABASE_URL='postgresql://northstar:password@localhost:5432/northstar_test' pnpm test
 ```
 
+## Prometheus monitoring
+
+Set `METRICS_TOKEN` to a dedicated random secret and restart Northstar
+(`docker compose up -d` for Compose). Leaving it empty disables monitoring.
+The endpoint accepts GET and HEAD on the application port and requires the
+token even when `AUTH_DISABLED=true`. Keep requests on a private network
+or use HTTPS through your reverse proxy.
+
+```sh
+curl -fsS -H "Authorization: Bearer $METRICS_TOKEN" http://localhost:3000/metrics
+```
+
+For Prometheus on the same Compose network, mount the same secret as a
+readable file inside Prometheus and add this job to its configuration.
+Adjust the target for other networks. Scrape each replica separately.
+
+```yaml
+scrape_configs:
+  - job_name: northstar
+    scrape_interval: 15s
+    metrics_path: /metrics
+    authorization:
+      type: Bearer
+      credentials_file: /run/secrets/northstar_metrics_token
+    static_configs:
+      - targets: ["northstar:3000"]
+```
+
+Check `up{job="northstar"}` for scrape success. Northstar reports CPU time,
+uptime, resident memory, JavaScript heap usage, in-flight and aborted requests,
+completed requests by method, status and route, and request duration histograms.
+Routes are grouped as `api`, `web` and `events` to separate long-lived streams
+and keep IDs and query strings out of labels. Scrapes are excluded. Counters
+reset on process restart.
+
+Use this PromQL query for the 95th percentile API response time in seconds
+over the last five minutes.
+
+```promql
+histogram_quantile(0.95, sum by (le) (rate(northstar_http_request_duration_seconds_bucket{job="northstar",route="api"}[5m])))
+```
+
 ## Releases and semantic versioning
 
 Releases use [Release Please](https://github.com/googleapis/release-please-action) and

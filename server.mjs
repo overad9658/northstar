@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { createApi } from './api.mjs';
 import { databaseConfig, openDatabase } from './database.mjs';
 import { json } from './http-utils.mjs';
+import { createPrometheus } from './prometheus.mjs';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const publicDir = join(root, 'public');
@@ -16,12 +17,16 @@ if (dbConfig.client === 'sqlite') mkdirSync(dataDir, { recursive: true });
 
 const db = openDatabase(join(dataDir, 'northstar.db'), dbConfig);
 const api = createApi(db);
+const metricsToken = process.env.METRICS_TOKEN?.trim();
+const metrics = metricsToken ? createPrometheus(metricsToken) : null;
 
 // Northstar's pages load only their own scripts, styles and images; inline scripts and style attributes are refused.
 const contentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png' };
 const server = createServer(async (req, res) => {
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+  if (metrics && url.pathname === '/metrics') return metrics.scrape(req, res);
+  metrics?.observe(req, res, url.pathname);
   if (await api(req, res, url)) return;
   if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'Method not allowed.' });
   const pathname = url.pathname === '/' ? '/index.html' : url.pathname;

@@ -6,6 +6,7 @@ services:
     environment:
       SIGNUP_ALLOWED: ${SIGNUP_ALLOWED:-false}
       API_TOKEN: ${API_TOKEN:-}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
       DATABASE_CLIENT: ${DATABASE_CLIENT:-sqlite}
       DATABASE_URL: ${DATABASE_URL:-}
     volumes:
