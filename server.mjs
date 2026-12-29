@@ -4,6 +4,7 @@ import { mkdirSync } from 'node:fs';
 import { extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createApi } from './api.mjs';
+import { createDailyBackup } from './backup-service.mjs';
 import { databaseConfig, openDatabase } from './database.mjs';
 import { json } from './http-utils.mjs';
 import { createPrometheus } from './prometheus.mjs';
@@ -16,7 +17,10 @@ const dbConfig = databaseConfig();
 if (dbConfig.client === 'sqlite') mkdirSync(dataDir, { recursive: true });
 
 const db = openDatabase(join(dataDir, 'northstar.db'), dbConfig);
-const api = createApi(db);
+const backupDir = process.env.BACKUP_DIR;
+if (backupDir && dbConfig.client !== 'sqlite') console.warn('BACKUP_DIR applies only to SQLite: back up PostgreSQL with its own tools.');
+const dailyBackup = backupDir && dbConfig.client === 'sqlite' ? createDailyBackup(db, resolve(backupDir)) : null;
+const api = createApi(db, { lastBackupAt: dailyBackup?.lastBackupAt });
 const metricsToken = process.env.METRICS_TOKEN?.trim();
 const metrics = metricsToken ? createPrometheus(metricsToken) : null;
 
@@ -43,7 +47,10 @@ const server = createServer(async (req, res) => {
   } catch { json(res, 404, { error: 'Not found.' }); }
 });
 
-server.listen(port, '0.0.0.0', () => console.log(`Northstar is ready at http://localhost:${port}`));
+server.listen(port, '0.0.0.0', () => {
+  console.log(`Northstar is ready at http://localhost:${port}`);
+  dailyBackup?.start();
+});
 function shutdown() { api.close(); server.close(() => { db.close(); process.exit(0); }); }
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);

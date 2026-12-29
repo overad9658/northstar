@@ -165,7 +165,18 @@ export function createActivityService(db) {
         return { id: `${type}:${row.id}`, type, at: isoTimestamp(row.at), constraintId: row.constraintId, name: row.name, ...fields, actor: row.actor };
       });
 
-      const items = [...projects, ...moves, ...decisions, ...cardMoves, ...notes, ...changes, ...cardChanges, ...progress, ...constraints]
+      // Standing decisions: proposed, updated, answered, replaced and undone, each with its state from and to.
+      const standingDecisions = select(`
+        SELECT ch.id, ch.decision_id AS decisionId, d.reading, ch.kind, ch.detail, ch.actor, ch.changed_at AS at
+        FROM standing_decision_changes ch JOIN standing_decisions d ON d.id = ch.decision_id
+        WHERE 1 = 1 ${after('ch.changed_at', sinceSql)}
+        ORDER BY ch.changed_at DESC, ch.id DESC LIMIT ?
+      `, sinceSql).map(({ id, kind, detail, at, ...row }) => {
+        const type = `standing_decision.${kind}`;
+        return { id: `${type}:${id}`, type, at: isoTimestamp(at), ...row, ...JSON.parse(detail) };
+      });
+
+      const items = [...projects, ...moves, ...decisions, ...cardMoves, ...notes, ...changes, ...cardChanges, ...progress, ...constraints, ...standingDecisions]
         .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : b.id.localeCompare(a.id)))
         .slice(0, count);
       return { items };

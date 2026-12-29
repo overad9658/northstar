@@ -32,6 +32,7 @@
   stroke-linejoin:round;
 }
 .app-menu-item strong { font-size:11px; }
+.menu-count { margin-left:4px; padding:1px 6px; border-radius:999px; color:var(--white); background:var(--coral); font-size:10px; }
 .app-menu-item small { color:var(--muted); font-size:9px; }
 .app-menu-item.primary { color:#fff; background:var(--green); }
 .app-menu-item.primary:hover,.app-menu-item.primary:focus-visible { background:#1b4036; }

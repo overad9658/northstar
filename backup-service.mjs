@@ -1,3 +1,6 @@
+import { closeSync, fsyncSync, openSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { backfillKanbanHistory, transaction } from './database.mjs';
 import { FOCUS_CONDITION } from './project-domain.mjs';
 import { validateFocusLimit } from './team-service.mjs';
@@ -16,6 +19,8 @@ const PROGRESS_COLLECTIONS = Object.freeze({
   pageSettings: { table: 'page_settings', limit: 1_000 },
   constraints: { table: 'toc_constraints', limit: 10_000 },
   constraintChanges: { table: 'toc_constraint_changes', limit: 1_000_000 },
+  standingDecisions: { table: 'standing_decisions', limit: 100_000 },
+  standingDecisionChanges: { table: 'standing_decision_changes', limit: 1_000_000 },
 });
 const COLLECTION_LIMITS = Object.freeze({
   projects: 10_000,
@@ -105,6 +110,8 @@ function prepareRestoreStatements(db) {
     okrKeyResult: db.prepare('INSERT INTO okr_key_results (id, objective_id, title, target, current, position) VALUES (?, ?, ?, ?, ?, ?)'),
     okrProjectLink: db.prepare('INSERT INTO okr_project_links (key_result_id, project_id) VALUES (?, ?)'),
     okrTaskLink: db.prepare('INSERT INTO okr_task_links (key_result_id, card_id) VALUES (?, ?)'),
+    standingDecisions: db.prepare('INSERT INTO standing_decisions (id, state, words, question, said_by, said_at, source_session, source_message, reading, topic, replaces_id, replaced_by_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
+    standingDecisionChanges: db.prepare('INSERT INTO standing_decision_changes (id, decision_id, kind, detail, actor, changed_at) VALUES (?, ?, ?, ?, ?, ?)'),
   };
 }
 
@@ -165,6 +172,8 @@ function insertBackupRows(db, backup) {
   for (const row of backup.progressChanges ?? []) insert.progressChanges.run(row.id, row.kind, row.subject ?? '', row.detail ?? '{}', row.actor ?? '', row.changed_at ?? now);
   for (const row of backup.sequenceRuns ?? []) insert.sequenceRuns.run(row.id, row.at ?? now, row.skill_version ?? '', row.scores ?? '{}', row.items ?? '[]');
   for (const row of backup.pageSettings ?? []) insert.pageSettings.run(row.key, row.value ?? '');
+  for (const row of backup.standingDecisions ?? []) insert.standingDecisions.run(row.id, row.state, row.words, row.question, row.said_by, row.said_at, row.source_session, row.source_message, row.reading, row.topic, row.replaces_id, row.replaced_by_id);
+  for (const row of backup.standingDecisionChanges ?? []) insert.standingDecisionChanges.run(row.id, row.decision_id, row.kind, row.detail, row.actor, row.changed_at);
   // The needs-you column survives only when its team and column came back with the restore.
   const needs = backup.progressSettings;
   if (needs && db.prepare('SELECT 1 FROM kanban_columns WHERE id = ? AND team_id = ?').get(needs.needs_column_id, needs.needs_team_id)) {
@@ -228,6 +237,8 @@ export function createBackupService(db) {
         pageSettings: db.prepare('SELECT * FROM page_settings ORDER BY key').all(),
         constraints: db.prepare('SELECT * FROM toc_constraints ORDER BY id').all(),
         constraintChanges: db.prepare('SELECT * FROM toc_constraint_changes ORDER BY id').all(),
+        standingDecisions: db.prepare('SELECT * FROM standing_decisions ORDER BY id').all(),
+        standingDecisionChanges: db.prepare('SELECT * FROM standing_decision_changes ORDER BY id').all(),
         progressSettings: db.prepare('SELECT needs_team_id, needs_column_id FROM progress_settings WHERE id = 1').get() ?? null,
         okrObjectives: db.prepare('SELECT * FROM okr_objectives ORDER BY id').all(),
         okrKeyResults: db.prepare('SELECT * FROM okr_key_results ORDER BY objective_id, position, id').all(),
@@ -282,5 +293,73 @@ export function createBackupService(db) {
         votes: backup.planningVotes.length,
       };
     },
+  };
+}
+
+const HOUR = 3_600_000;
+const COPIES_KEPT = 14;
+const COPY_NAME = /^northstar-(\d{4}-\d{2}-\d{2}T\d{2})-(\d{2})-(\d{2})Z\.db$/;
+
+// The time in a copy's name, or NaN when the name is another file's or holds a date that does not exist.
+function copyTime(name) {
+  const stamp = COPY_NAME.test(name) ? name.replace(COPY_NAME, '$1:$2:$3.000Z') : '';
+  const time = Date.parse(stamp);
+  return time >= 0 && new Date(time).toISOString() === stamp ? time : NaN;
+}
+
+// A copy is good when SQLite finds no damage and the board's tables are there (an empty file has no damage either).
+function checkCopy(file) {
+  const copy = new DatabaseSync(file, { readOnly: true });
+  try {
+    const { integrity_check: result } = copy.prepare('PRAGMA integrity_check').get();
+    if (result !== 'ok') throw new Error(`the copy is damaged: ${result}`);
+    copy.prepare('SELECT COUNT(*) FROM projects').get();
+  } finally { copy.close(); }
+}
+
+// SQLite does not force this kind of copy to disk itself; without it a power cut could leave a broken file.
+function flushToDisk(file) {
+  const handle = openSync(file, 'r+');
+  try { fsyncSync(handle); } finally { closeSync(handle); }
+}
+
+// Copies the whole SQLite database into `folder` once a day and keeps the newest copies. The folder is
+// the only record: a file gets its final name after it passed the check, so every name in it is a good
+// copy, and a failed one never touches those. The folder must exist: creating it would hide a wrong path
+// or a disk that is not there.
+export function createDailyBackup(db, folder, { now = Date.now, log = console } = {}) {
+  // A name from the future (the clock was wrong once) would stop the copies until that day: it does not count.
+  const copies = () => readdirSync(folder).filter((name) => copyTime(name) <= now()).sort();
+
+  // When the newest good copy was made, or null when there is none or the folder cannot be read.
+  function lastBackupAt() {
+    try { return new Date(copyTime(copies().at(-1) ?? '')).toISOString(); } catch { return null; }
+  }
+
+  function run() {
+    const unchecked = join(folder, 'northstar.unchecked');
+    try {
+      const startedAt = now();
+      const last = lastBackupAt();
+      if (last && startedAt - Date.parse(last) < 24 * HOUR) return;
+      rmSync(unchecked, { force: true });
+      writeFileSync(unchecked, '', { mode: 0o600 }); // it holds accounts and token hashes
+      db.prepare('VACUUM INTO ?').run(unchecked);
+      flushToDisk(unchecked);
+      checkCopy(unchecked);
+      const name = `northstar-${new Date(startedAt).toISOString().slice(0, 19).replaceAll(':', '-')}Z.db`;
+      renameSync(unchecked, join(folder, name));
+      log.log(`Daily backup written: ${name}`);
+      for (const old of copies().slice(0, -COPIES_KEPT)) rmSync(join(folder, old));
+    } catch (error) {
+      log.error(`Daily backup failed, trying again in an hour: ${error.message}`);
+      try { rmSync(unchecked, { force: true }); } catch { /* the next run removes it */ }
+    }
+  }
+
+  return {
+    lastBackupAt,
+    // Looks now and then every hour, so a day missed while the computer slept is made up for.
+    start() { run(); setInterval(run, HOUR).unref(); },
   };
 }

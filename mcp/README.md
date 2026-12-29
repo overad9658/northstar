@@ -70,7 +70,7 @@ an agent has already retrieved.
 | `get_board` | read | A team's board (`teamId`; the first team's board if omitted), or every board with `team: "all"` |
 | `audit_board` | read | Problems across every board, as a list. You name the active columns (`activeColumns`) and, optionally, assignee spellings to fix (`assigneeVariants: {"from": "to"}`). See [The board audit](#the-board-audit). |
 | `export_board` | read | Every team, column, project and card, archived ones included, as one JSON document in a stable order |
-| `get_activity` | read | The activity feed (`since`, `limit`), constraint changes included |
+| `get_activity` | read | The activity feed (`since`, `limit`), constraint and standing decision changes included |
 | `list_teams` | read | Teams with capacity and assignments |
 | `status_export` | read | The project status export as CSV |
 | `list_views` | read | Saved views of the projects table belonging to the token's user |
@@ -94,6 +94,9 @@ an agent has already retrieved.
 | `list_constraints` | read | The constraint register: open constraints by rank (#1 is the constraint), then resolved ones, each with its measure's trend, stage history and linked cards by rating; plus counts of unrated cards and cards to re-rate |
 | `upsert_constraint` | write | Create a constraint, or update it by `id` (else `name`): `rank` (1 = the constraint; others move down), `stage`, `measure`, `metricKey` (a Progress metric), `evidence`, `owner` |
 | `set_constraint_stage` | write | Move a constraint (by `id` or `name`) to `identify`, `exploit`, `subordinate`, `elevate` or `resolved`, with an optional `note` |
+| `list_standing_decisions` | read | What a person decided, in their exact words, by `state`, `topic` or `words`. Only `state: "holds"` counts |
+| `propose_standing_decision` | write | Save a decision for the person to confirm, with your one-line `reading`; or, by `id`, send a better reading after "not quite" |
+| `answer_standing_decision` | write | Record the person's answer from chat, with their exact words (`quote`) and when they gave it (`answeredAt`) |
 | `set_sequence_design` | write | Set or clear (`url: ""`) the Sequence page's design link (https only) |
 | `export_progress` | read | Every definition, reading, milestone and report as one JSON document in a stable order |
 | `record_metrics` | write | One day's readings: `date` and `metrics: [{key, value, note?, rebuilt?}]` |
@@ -134,6 +137,24 @@ idempotent.
 { "name": "upsert_constraint", "arguments": { "name": "Code review wait", "rank": 1, "measure": "Median hours a pull request waits", "metricKey": "review_wait_hours", "owner": "Platform lead" } }
 { "name": "upsert_card", "arguments": { "card": { "externalUrl": "https://tracker.example/T-12", "constraintId": 1, "constraintRating": "removes" } } }
 { "name": "set_constraint_stage", "arguments": { "name": "Code review wait", "stage": "exploit", "note": "Reviewers named per area" } }
+```
+
+### Standing decision tools
+
+A standing decision is what a person decided, in their exact words. A card's own decision
+(`decide_card`) is something else.
+
+1. Before relying on a decision, call `list_standing_decisions` with `state: "holds"`. Nothing else counts.
+2. When a person decides something, call `propose_standing_decision` with their exact `words`, never
+   your summary; your understanding goes in `reading`. Name the one it `replaces`, if any.
+3. They answer on the Decisions page. If they answer in chat, call `answer_standing_decision` with
+   their exact answer. Save first, then ask: without the exact answer, or with one from before the
+   last change to the decision, the call is refused.
+4. For `not_quite`, read `answer.note` and send the `id` with a better `reading`. The words stay.
+
+```json
+{ "name": "propose_standing_decision", "arguments": { "words": "No, not on a weekend.", "question": "Shall I deploy on Saturday?", "saidBy": "sam", "saidAt": "2026-01-05T10:00:00Z", "sourceSession": "planning chat", "sourceMessage": "12", "reading": "No deploys on weekends", "topic": "Releases" } }
+{ "name": "answer_standing_decision", "arguments": { "id": 1, "answer": "holds", "quote": "Yes, keep that.", "answeredAt": "2026-01-05T10:20:00Z" } }
 ```
 
 ### Placing and moving cards

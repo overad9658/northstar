@@ -51,7 +51,7 @@ test('every tool works against a running Northstar with a write token', async (t
   const { client, call } = await connect(t, { baseUrl, token: writeToken });
 
   const names = (await client.listTools()).tools.map((tool) => tool.name).sort();
-  assert.deepEqual(names, ['add_card_note', 'add_milestone', 'apply_view', 'archive_card', 'audit_board', 'create_memory', 'decide_card', 'define_metric', 'export_board', 'export_progress', 'get_activity', 'get_board', 'get_card', 'get_card_by_key', 'get_memory', 'get_metrics', 'get_needs_you', 'get_project', 'get_report', 'get_sequence', 'list_cards', 'list_constraints', 'list_milestones', 'list_projects', 'list_reports', 'list_teams', 'list_views', 'move_card', 'move_project', 'record_metrics', 'record_sequence_run', 'remove_metric', 'restore_card', 'search_memory', 'set_constraint_stage', 'set_needs_you', 'set_ranks', 'set_sequence_design', 'set_team', 'status_export', 'update_memory', 'upsert_card', 'upsert_constraint', 'upsert_project', 'upsert_report']);
+  assert.deepEqual(names, ['add_card_note', 'add_milestone', 'answer_standing_decision', 'apply_view', 'archive_card', 'audit_board', 'create_memory', 'decide_card', 'define_metric', 'export_board', 'export_progress', 'get_activity', 'get_board', 'get_card', 'get_card_by_key', 'get_memory', 'get_metrics', 'get_needs_you', 'get_project', 'get_report', 'get_sequence', 'list_cards', 'list_constraints', 'list_milestones', 'list_projects', 'list_reports', 'list_standing_decisions', 'list_teams', 'list_views', 'move_card', 'move_project', 'propose_standing_decision', 'record_metrics', 'record_sequence_run', 'remove_metric', 'restore_card', 'search_memory', 'set_constraint_stage', 'set_needs_you', 'set_ranks', 'set_sequence_design', 'set_team', 'status_export', 'update_memory', 'upsert_card', 'upsert_constraint', 'upsert_project', 'upsert_report']);
 
   const team = await call('set_team', { name: 'Platform Ops', capacity: 4 });
   assert.equal(team.isError, false, team.text);
@@ -144,6 +144,26 @@ test('every tool works against a running Northstar with a write token', async (t
   assert.equal((await call('add_card_note', { cardId, body: 'x', extra: true })).isError, true);
 });
 
+test('the standing decision tools propose, list and record an answer given in chat', async (t) => {
+  const { baseUrl, token } = await startNorthstar(t);
+  const { call } = await connect(t, { baseUrl, token: await token('Notes agent', 'write') });
+  const said = { words: 'Deploys wait until Monday.', saidBy: 'sam', saidAt: '2026-01-05T10:00:00Z', sourceSession: 'planning chat', sourceMessage: '12' };
+  const proposed = await call('propose_standing_decision', { ...said, reading: 'No deploys on weekends', topic: 'Releases' });
+  assert.equal(proposed.value.created, true, proposed.text);
+  const { id } = proposed.value.decision;
+  assert.equal((await call('propose_standing_decision', { ...said, reading: 'No deploys on weekends' })).value.changed, false);
+  assert.match((await call('propose_standing_decision', { id, words: 'Deploys never wait.' })).text, /words never changes after saving/);
+
+  assert.match((await call('answer_standing_decision', { id, answer: 'holds' })).text, /quote/, 'no answer without the exact words');
+  assert.match((await call('answer_standing_decision', { id, answer: 'holds', quote: 'Yes, keep that.', answeredAt: '2026-01-05T11:00:00Z' })).text, /Save first, then ask/, 'an answer from before it was saved');
+  const answered = await call('answer_standing_decision', { id, answer: 'holds', quote: 'Yes, keep that.', answeredAt: new Date(Date.now() + 1000).toISOString() });
+  assert.equal(answered.value.decision.state, 'holds', answered.text);
+  const held = (await call('list_standing_decisions', { state: 'holds', words: 'weekends deploys' })).value.decisions;
+  assert.deepEqual(held.map((item) => [item.id, item.words, item.answer.quote, item.answer.actor]), [[id, said.words, 'Yes, keep that.', 'Notes agent']]);
+  assert.deepEqual((await call('list_standing_decisions', { topic: 'Hiring' })).value.decisions, []);
+  assert.ok((await call('get_activity')).value.items.some((item) => item.type === 'standing_decision.answered' && item.decisionId === id));
+});
+
 test('the constraint tools keep the register, link cards and feed the audit and the activity feed', async (t) => {
   const { baseUrl, send, owner, token } = await startNorthstar(t);
   const { call } = await connect(t, { baseUrl, token: await token('TOC agent', 'write') });
@@ -230,7 +250,7 @@ test('a read token keeps read tools and drops write tools after the first refusa
   assert.ok(['get_metrics', 'get_report', 'list_reports', 'list_milestones', 'get_needs_you', 'export_progress', 'get_sequence'].every((name) => names.includes(name)));
 
   const declared = await connect(t, { baseUrl, token: readToken, scope: 'read' });
-  assert.equal((await declared.client.listTools()).tools.length, 23);
+  assert.equal((await declared.client.listTools()).tools.length, 24);
 });
 
 test('a bad token is refused with the API status, and the token never appears in errors', async (t) => {

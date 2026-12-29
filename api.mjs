@@ -16,6 +16,7 @@ import { buildSequence, createSequenceService } from './sequence-service.mjs';
 import { ConstraintError, createConstraintService } from './constraint-service.mjs';
 import { ActivityError, createActivityService } from './activity-service.mjs';
 import { createEventsService } from './events-service.mjs';
+import { createStandingDecisionService, StandingDecisionError } from './standing-decision-service.mjs';
 import { createFailureLimiter, positiveInteger } from './rate-limit.mjs';
 import { createNoteService } from './note-service.mjs';
 import { createTodoService } from './todo-service.mjs';
@@ -38,7 +39,7 @@ function lookupParams(url, names) {
   return Object.fromEntries(names.filter((name) => url.searchParams.has(name)).map((name) => [name, url.searchParams.get(name)]));
 }
 
-export function createApi(db, { apiToken = process.env.API_TOKEN, tokenFailuresPerMinute = process.env.TOKEN_AUTH_FAILURES_PER_MINUTE } = {}) {
+export function createApi(db, { apiToken = process.env.API_TOKEN, tokenFailuresPerMinute = process.env.TOKEN_AUTH_FAILURES_PER_MINUTE, lastBackupAt = () => undefined } = {}) {
   const tokenFailures = createFailureLimiter({ limit: positiveInteger(tokenFailuresPerMinute, 10) });
   const loginFailures = createFailureLimiter({ limit: positiveInteger(process.env.LOGIN_FAILURES_PER_MINUTE, 5) });
   const loginAddressFailures = createFailureLimiter({ limit: positiveInteger(process.env.LOGIN_IP_FAILURES_PER_MINUTE, 20) });
@@ -59,7 +60,8 @@ export function createApi(db, { apiToken = process.env.API_TOKEN, tokenFailuresP
   const todos = createTodoService(db);
   const okrs = createOkrService(db);
   const activity = createActivityService(db);
-  const events = createEventsService({ projects, kanban, teams, sequence, constraints, ownership });
+  const standingDecisions = createStandingDecisionService(db);
+  const events = createEventsService({ projects, kanban, teams, sequence, constraints, ownership, standingDecisions });
   const dataApi = createDataApi(db, projects, { apiToken });
   const requireUser = (req) => { const user = auth.userForRequest(req); if (!user) throw new AuthError(401, 'Authentication is required.'); return user; };
   const requireAdmin = (req) => { const user = requireUser(req); if (user.role !== 'admin') throw new AuthError(403, 'Admin access is required.'); return user; };
@@ -230,7 +232,8 @@ export function createApi(db, { apiToken = process.env.API_TOKEN, tokenFailuresP
       const progressPath = url.pathname === '/api/progress' || url.pathname.startsWith('/api/progress/');
       const sequencePath = ['/api/sequence', '/api/sequence/runs', '/api/sequence/settings'].includes(url.pathname);
       const constraintsPath = /^\/api\/constraints(?:\/upsert|\/\d+(?:\/stage)?)?$/.test(url.pathname);
-      const tokenPath = kanbanPath || projectsPath || teamsPath || viewsPath || progressPath || sequencePath || constraintsPath || ['/api/activity', '/api/events', '/api/version'].includes(url.pathname);
+      const standingDecisionsMatch = url.pathname.match(/^\/api\/standing-decisions(?:\/(propose)|\/(\d+)(?:\/(answer|undo))?)?$/);
+      const tokenPath = kanbanPath || projectsPath || teamsPath || viewsPath || progressPath || sequencePath || constraintsPath || standingDecisionsMatch || ['/api/activity', '/api/events', '/api/version'].includes(url.pathname);
       const tokenAccess = tokenPath ? bearerAccess : null;
       if (tokenAccess?.scope === 'read' && req.method !== 'GET') throw new AuthError(403, 'This API token is read-only.');
       // Tokens belong to no team: a write token acts as an admin, a read token as a read-only viewer.
@@ -356,7 +359,7 @@ export function createApi(db, { apiToken = process.env.API_TOKEN, tokenFailuresP
       if (url.pathname === '/api/version') {
         if (req.method !== 'GET') return json(res, 405, { error: 'Method not allowed.' }), true;
         res.setHeader('cache-control', 'no-store');
-        return json(res, 200, { version: events.version(user.role === 'admin') }), true;
+        return json(res, 200, { version: events.version(user.role === 'admin'), lastBackupAt: lastBackupAt() }), true;
       }
       if (url.pathname === '/api/activity') {
         if (req.method !== 'GET') return json(res, 405, { error: 'Method not allowed.' }), true;
@@ -406,6 +409,23 @@ export function createApi(db, { apiToken = process.env.API_TOKEN, tokenFailuresP
           requireUserAdmin();
           return json(res, 200, constraints.setStage(Number(stageMatch[1]), await readJson(req), { actor: user.username })), true;
         }
+      }
+      // Standing decisions: anyone signed in (or any token) reads them; an admin or a write token proposes
+      // one. A signed-in person answers with a click; a token can only record an answer given in chat.
+      if (standingDecisionsMatch) {
+        res.setHeader('cache-control', 'no-store');
+        const [, propose, idText, action] = standingDecisionsMatch;
+        const id = Number(idText);
+        if (req.method !== (propose || action ? 'PUT' : 'GET')) return json(res, 405, { error: 'Method not allowed.' }), true;
+        if (propose) {
+          requireUserAdmin();
+          const result = standingDecisions.propose(await readJson(req), { actor: user.username });
+          return json(res, result.created ? 201 : 200, result), true;
+        }
+        if (!action) return json(res, 200, idText ? standingDecisions.get(id) : { decisions: standingDecisions.list(lookupParams(url, ['state', 'topic', 'words'])) }), true;
+        if (user.role === 'read_only') throw new AuthError(403, 'A read-only account cannot answer.');
+        if (action === 'undo' && tokenAccess) throw new AuthError(403, 'Only a signed-in person can undo an answer.');
+        return json(res, 200, standingDecisions[action](id, await readJson(req), { actor: user.username, person: !tokenAccess })), true;
       }
       if (url.pathname === '/api/sequence/settings') {
         res.setHeader('cache-control', 'no-store');
@@ -629,7 +649,7 @@ export function createApi(db, { apiToken = process.env.API_TOKEN, tokenFailuresP
       }
       return json(res, 405, { error: 'Method not allowed.' }), true;
     } catch (error) {
-      const status = error instanceof PlanningError || error instanceof ProjectError || error instanceof AuthError || error instanceof KanbanError || error instanceof ActivityError || error instanceof OkrError || error instanceof ViewError || error instanceof ProgressError || error instanceof ConstraintError ? error.status : 400;
+      const status = error instanceof PlanningError || error instanceof ProjectError || error instanceof AuthError || error instanceof KanbanError || error instanceof ActivityError || error instanceof OkrError || error instanceof ViewError || error instanceof ProgressError || error instanceof ConstraintError || error instanceof StandingDecisionError ? error.status : 400;
       const details = error instanceof PlanningError ? error.data : {};
       json(res, status, { error: error instanceof Error ? error.message : 'Request failed.', ...details });
       return true;

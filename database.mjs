@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { openPostgresDatabase } from './postgres-database.mjs';
 import { CONSTRAINT_RATINGS, CONSTRAINT_STAGES } from './public/shared/constraints.js';
+import { DECISION_STATES } from './public/shared/standing-decisions.js';
 
 const projectsTableSql = `
   CREATE TABLE projects (
@@ -629,6 +630,37 @@ function migrateConstraints(db) {
   db.exec('CREATE INDEX IF NOT EXISTS idx_kanban_cards_constraint ON kanban_cards(constraint_id)');
 }
 
+// Standing decisions: a person's exact words, the agent's one-line reading and the state, plus a log of
+// every change. Links between decisions are checked at commit, so a restore can insert them in any order.
+function migrateStandingDecisions(db) {
+  const states = DECISION_STATES.map((state) => `'${state}'`).join(', ');
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS standing_decisions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      state TEXT NOT NULL DEFAULT 'waiting' CHECK(state IN (${states})),
+      words TEXT NOT NULL,
+      question TEXT NOT NULL DEFAULT '',
+      said_by TEXT NOT NULL,
+      said_at TEXT NOT NULL,
+      source_session TEXT NOT NULL,
+      source_message TEXT NOT NULL,
+      reading TEXT NOT NULL,
+      topic TEXT NOT NULL DEFAULT '',
+      replaces_id INTEGER REFERENCES standing_decisions(id) DEFERRABLE INITIALLY DEFERRED,
+      replaced_by_id INTEGER REFERENCES standing_decisions(id) DEFERRABLE INITIALLY DEFERRED
+    );
+    CREATE TABLE IF NOT EXISTS standing_decision_changes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      decision_id INTEGER NOT NULL REFERENCES standing_decisions(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL CHECK(kind IN ('proposed', 'updated', 'answered', 'replaced', 'undone')),
+      detail TEXT NOT NULL DEFAULT '{}',
+      actor TEXT NOT NULL DEFAULT '',
+      changed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_standing_decision_changes_changed ON standing_decision_changes(changed_at, id);
+  `);
+}
+
 export function databaseConfig(env = process.env) {
   const client = (env.DATABASE_CLIENT || 'sqlite').trim().toLowerCase();
   if (!['sqlite', 'postgres'].includes(client)) throw new Error('DATABASE_CLIENT must be sqlite or postgres.');
@@ -656,6 +688,7 @@ export function openDatabase(filePath, { client = 'sqlite', connectionString } =
         migrateScheduleStages(db);
         migrateProgress(db);
         migrateConstraints(db);
+        migrateStandingDecisions(db);
         db.exec(`
           CREATE INDEX IF NOT EXISTS idx_planning_room_projects ON planning_session_projects(session_id, position);
           CREATE INDEX IF NOT EXISTS idx_planning_votes_session_project ON planning_votes(session_id, project_id, updated_at);
@@ -680,6 +713,7 @@ export function openDatabase(filePath, { client = 'sqlite', connectionString } =
   migrateScheduleStages(db);
   migrateProgress(db);
   migrateConstraints(db);
+  migrateStandingDecisions(db);
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_planning_room_projects ON planning_session_projects(session_id, position);
     CREATE INDEX IF NOT EXISTS idx_planning_votes_session_project ON planning_votes(session_id, project_id, updated_at);

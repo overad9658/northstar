@@ -1,0 +1,57 @@
+/* Decisions page. What waits for an answer is a card; everything answered is a quiet line that opens.
+   docs/standing-decisions-page.md explains the layout and the reading order. */
+.sd { max-width:920px; margin:32px auto 96px; display:grid; gap:24px; }
+.sd :focus-visible { outline:2px solid var(--green); outline-offset:2px; }
+.sd p,.sd h2,.sd h3,.sd ul,.sd blockquote { margin:0; padding:0; }
+.sd ul { list-style:none; }
+.sd-top { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
+.sd-title { margin:0; font-family:inherit; font-size:13px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); }
+.sd-top .search input { font-size:13px; }
+#decisions { display:grid; gap:32px; }
+
+.sd-section { display:grid; gap:12px; }
+.sd-heading { font-family:inherit; font-size:15px; font-weight:650; letter-spacing:0; color:var(--ink); }
+.sd-group { margin-top:8px !important; font-family:inherit; font-size:12px; font-weight:600; letter-spacing:0; color:var(--muted); }
+.sd-empty { font-size:15px; color:var(--muted); }
+
+.sd-cards { display:grid; gap:14px; }
+.sd-card { padding:20px 22px; display:grid; gap:14px; background:var(--white); border:1px solid var(--line); border-radius:12px; }
+.sd-head { display:flex; align-items:baseline; justify-content:space-between; gap:16px; }
+.sd-reading { font-family:inherit; font-size:17px; font-weight:600; letter-spacing:0; line-height:1.4; overflow-wrap:anywhere; }
+.sd-topic { flex:none; font-size:12px; color:var(--muted); }
+.sd-body { display:grid; gap:20px; }
+.sd-body.has-older { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+.sd-main,.sd-older { display:grid; gap:8px; align-content:start; }
+.sd-older { padding-left:20px; border-left:1px solid var(--line); }
+.sd-older-reading { font-size:14px; font-weight:600; }
+.sd-label { font-size:12px; font-weight:600; color:var(--muted); }
+.sd-words { font-size:15px; line-height:1.55; white-space:pre-wrap; overflow-wrap:anywhere; }
+.sd-words::before { content:"“"; }
+.sd-words::after { content:"”"; }
+.sd-question { font-size:13px; white-space:pre-wrap; overflow-wrap:anywhere; }
+.sd-said,.sd-answer { font-size:12px; color:var(--muted); overflow-wrap:anywhere; }
+.sd-actions,.sd-note { display:flex; flex-wrap:wrap; gap:8px; }
+.sd-note textarea { flex:1 1 100%; padding:10px 12px; border:1px solid var(--line); border-radius:9px; color:var(--ink); background:var(--paper); font-size:14px; resize:vertical; }
+
+.sd-rows { background:var(--white); border:1px solid var(--line); border-radius:12px; }
+.sd-row + .sd-row { border-top:1px solid var(--line); }
+.sd-row summary { padding:12px 16px; display:flex; align-items:baseline; justify-content:space-between; gap:16px; cursor:pointer; list-style:none; }
+.sd-row summary::-webkit-details-marker { display:none; }
+.sd-row summary:hover .sd-reading { text-decoration:underline; text-underline-offset:3px; }
+.sd-row .sd-reading { font-size:14px; }
+.sd-when { flex:none; font-size:12px; color:var(--muted); }
+.sd-row details > :not(summary) { margin:0 16px 14px; }
+.sd-folded > summary { cursor:pointer; color:var(--muted); }
+.sd-folded > .sd-rows { margin-top:12px; }
+
+.sd-notice { position:fixed; z-index:20; left:50%; bottom:24px; transform:translateX(-50%); max-width:min(640px,calc(100% - 28px)); padding:12px 18px; display:flex; align-items:baseline; gap:16px; border-radius:10px; font-size:13px; color:#fff; background:#203c34; box-shadow:0 8px 28px rgb(20 40 33 / 22%); outline:0; }
+.sd-notice:empty { display:none; }
+.sd-notice button { padding:0; border:0; color:inherit; background:none; font-weight:700; text-decoration:underline; text-underline-offset:3px; }
+[data-theme="dark"] .sd-notice { color:#102019; background:#9dcfbe; }
+
+/* Phone: the older decision goes under the one that would replace it. */
+@media (max-width:760px) {
+  .sd { margin-top:20px; }
+  .sd-body.has-older { grid-template-columns:minmax(0,1fr); }
+  .sd-older { padding:14px 0 0; border-left:0; border-top:1px solid var(--line); }
+}

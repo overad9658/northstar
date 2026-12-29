@@ -296,15 +296,17 @@ curl -X PUT http://localhost:3000/api/kanban/cards/7 \
 
 | Method | Path | Auth | Purpose |
 | --- | --- | --- | --- |
-| `GET` | `/api/activity` | token endpoint | Recent project, planning, card, progress and constraint events, newest first. `?since=<ISO time>`, `?limit=` (1–500). |
-| `GET` | `/api/events` | token endpoint | Server-sent event stream. Each committed write sends `{ "version", "kinds" }` (`projects`, `kanban`, `teams`, `sequence`, `constraints`) with an `id` for `Last-Event-ID`; a heartbeat every 25 seconds. |
-| `GET` | `/api/version` | token endpoint | `{ "version" }`, the polling fallback when the stream is unavailable. |
+| `GET` | `/api/activity` | token endpoint | Recent project, planning, card, progress, constraint and standing decision events, newest first. `?since=<ISO time>`, `?limit=` (1–500). |
+| `GET` | `/api/events` | token endpoint | Server-sent event stream. Each committed write sends `{ "version", "kinds" }` (`projects`, `kanban`, `teams`, `sequence`, `constraints`, `standing_decisions`) with an `id` for `Last-Event-ID`; a heartbeat every 25 seconds. |
+| `GET` | `/api/version` | token endpoint | `{ "version", "lastBackupAt"? }`. `version` is the polling fallback when the stream is unavailable. `lastBackupAt` is when the newest good daily backup was made, or null when there is none; it is left out when daily backups are off. Older than 26 hours means one is missing. |
 
 Event types: `project.created`, `project.moved`, `project.status`, `project.archived`,
 `project.restored`, `project.team`, `project.capacity`, `planning.decided`, `card.created`,
 `card.moved`, `card.note`, `metrics.recorded`, `metric.defined`, `metric.removed`, `report.created`, `report.updated`,
 `milestone.added`, `milestone.updated`, `milestone.deleted`, `constraint.created`,
-`constraint.updated`, `constraint.stage`, `constraint.ranked`. Field lists are in the README.
+`constraint.updated`, `constraint.stage`, `constraint.ranked`, `standing_decision.proposed`,
+`standing_decision.updated`, `standing_decision.answered`, `standing_decision.replaced`,
+`standing_decision.undone`. Field lists are in the README.
 
 ```text
 id: 42
@@ -394,6 +396,48 @@ of the order and the next becomes #1; reopening one puts it back last unless a `
 
 The full backup includes the register and its history. Restoring a backup made before it existed
 leaves the current register in place. Each change sends a `constraints` change event.
+
+## Standing decisions
+
+What a person decided, in their exact words. An agent proposes one with its own one-line reading,
+and nothing counts until the person answers. The Decisions page shows them;
+[docs/standing-decisions-page.md](https://github.com/tsanford01/northstar/blob/main/docs/standing-decisions-page.md)
+explains it. A card's `decision`, which picks one of that card's options, is something else.
+
+A decision has `state` (`waiting`, `holds`, `not_quite`, `thought`, `no_longer_holds`, `replaced`;
+only `holds` counts), `words` (≤4000), `question` (≤2000), `saidBy` (≤80), `saidAt`, `sourceSession`
+and `sourceMessage` (≤200 each), `reading` (≤200, one line), `topic` (≤60), `replaces` and
+`replacedBy` (decision ids or null), `answer` (the change behind the current state, or null),
+`version` and `history` (every change: `kind`, `from`, `to`, `actor`, `at`, and `fields`, `note`,
+`quote` and `answeredAt` where they apply). Times are ISO 8601 with a time zone.
+
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/api/standing-decisions` | token endpoint | `{ decisions }`, oldest first. `?state=`, `?topic=` (any case) and `?words=` (every word must appear in the reading, words, question or topic) narrow it. |
+| `GET` | `/api/standing-decisions/:id` | token endpoint | One decision. |
+| `PUT` | `/api/standing-decisions/propose` | admin or write token | Save a decision (`201`): `{ "words", "saidBy", "saidAt", "sourceSession", "sourceMessage", "reading", "question"?, "topic"?, "replaces"? }`. The same `words` and `saidAt`, or an `id`, name a stored one (`200`): a new `reading`, `topic` or `replaces` updates it and it waits again; repeating a call changes nothing. Returns `{ created, changed, decision }`. |
+| `PUT` | `/api/standing-decisions/:id/answer` | session (not read-only) or write token | `{ "answer", "version"? }`: `holds`, `not_quite` or `thought` for one that waits, `no_longer_holds` for one that holds. A session may add a `note` (≤1000). A token must add `quote` (≤2000, the person's exact answer) and `answeredAt`. Returns `{ decision }`. |
+| `PUT` | `/api/standing-decisions/:id/undo` | session (not read-only) | Take back the last answer: `{ "version"? }`. A decision it replaced holds again. Returns `{ decision }`. |
+
+The server keeps four rules, whoever calls:
+
+1. The words, the question, who said it, when, and the source never change after saving (`409`).
+2. The reading, topic and `replaces` change only while the decision waits or is `not_quite` (`409`).
+3. A person answers with a click. A token without `quote` and `answeredAt` is refused (`403`), and so
+   is an `answeredAt` that is not later than the last change to the decision (`409`): save first, then
+   ask.
+4. Every change is kept in `history` and the activity feed.
+
+Send the `version` you read: if the decision, or the one it replaces, changed since, the answer is
+refused (`409`) and nothing is overwritten. When two decisions replace the same one, the first to
+hold replaces it.
+
+```json
+{ "words": "No, not on a weekend.", "question": "Shall I deploy on Saturday?", "saidBy": "sam", "saidAt": "2026-01-05T10:00:00Z", "sourceSession": "planning chat", "sourceMessage": "12", "reading": "No deploys on weekends", "topic": "Releases" }
+```
+
+The full backup includes the decisions and their history. Restoring a backup made before they
+existed leaves the current ones in place. Each change sends a `standing_decisions` change event.
 
 ## Planning rooms
 

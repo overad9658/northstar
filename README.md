@@ -47,6 +47,12 @@ The **Progress** page in the main menu shows daily numbers, reports, milestones,
 
 The **Constraints** page is a Theory of Constraints register. Open constraints hold ranks 1 through n, with the leading constraint at #1. Each has a stage, measure, optional Progress metric, evidence, owner, and history. Cards can link to a constraint and rate whether they remove it, ease it, are neutral, or add load. **Constraint first** ordering on the board sorts those cards by constraint rank and rating. Agents can maintain the register through the API and MCP tools. See [docs/constraints-page.md](docs/constraints-page.md).
 
+The **Decisions** page in the main menu keeps what you decided in your own exact words. An agent
+proposes a decision with a one-line reading of it, and nothing counts until you answer: it
+**Holds**, it is **Not quite** right and goes back to the agent, or it was **Just a thought**. The
+words never change after saving, and an agent can pass on an answer you gave in chat only by quoting
+it. The design is in [docs/standing-decisions-page.md](docs/standing-decisions-page.md).
+
 Every impact or urgency change is saved with its date, previous position, new position, and source. Open a project and choose **View history** to review its movement timeline. Selecting the Complete filter also enables completed projects on the matrix automatically.
 
 Moves can include an optional comment explaining why the priority changed. Comments can be added during a matrix drag, a project edit, or a planning-room placement and appear in the movement timeline.
@@ -59,7 +65,7 @@ Each team also has an **Ownership** register for tools, processes, applications,
 
 Northstar prevents project allocations from exceeding their responsible team’s capacity and prevents a team’s capacity from being lowered below its current assignments.
 
-Use **Data** in the header to export a complete JSON backup or restore one later. Backups include projects, capacity, movement history, retrospectives, planning-room data, kanban columns, cards, tags, notes, and column history, progress metrics, reports and milestones, and the constraint register with its history. A separate CSV status export includes only current Active and Blocked projects for concise reporting. Restoring validates the file before atomically replacing the current portfolio, so a failed restore leaves existing data unchanged.
+Use **Data** in the header to export a complete JSON backup or restore one later. Backups include projects, capacity, movement history, retrospectives, planning-room data, kanban columns, cards, tags, notes, and column history, progress metrics, reports and milestones, the constraint register with its history, and the standing decisions with theirs. A separate CSV status export includes only current Active and Blocked projects for concise reporting. Restoring validates the file before atomically replacing the current portfolio, so a failed restore leaves existing data unchanged.
 
 ## Run with Docker
 
@@ -139,6 +145,33 @@ curl -H "Authorization: Bearer $NORTHSTAR_TOKEN" http://localhost:3000/api/backu
 A backup covers the portfolio, boards, history and progress data. Accounts, sign-in sessions, API tokens
 and SSO settings are not in it and must be set up again after a restore on a new install. Keep backup
 files outside your clone.
+
+#### A daily copy of the database
+
+Set `BACKUP_DIR` to an existing folder, and Northstar copies its whole SQLite database there once a day,
+checks that the copy can be read, and keeps the newest 14. It is off by default. Give each board its own
+folder on a local disk, best another one than the board's. With Docker, mount one in a
+`compose.override.yaml`; user 1000 must be able to write to it:
+
+```yaml
+services:
+  northstar:
+    environment:
+      BACKUP_DIR: /backups
+    volumes:
+      - /path/to/backups:/backups
+```
+
+If the last copy is more than a day old when the app starts, it makes one right away. A failed copy is
+logged and tried again an hour later; it never stops the app or touches the good ones. `GET /api/version`
+says when the last good one was made (`lastBackupAt`): older than 26 hours means one is missing. A file
+named with a time still to come, or a date that does not exist, does not count and is left where it is.
+
+Unlike the JSON backup, a copy holds everything, accounts and token hashes included, so keep the folder
+private. To restore one, stop Northstar, delete `northstar.db-wal` and `northstar.db-shm` in its data
+folder, put the copy there as `northstar.db`, and start it again.
+
+For PostgreSQL, use its own tools, such as `pg_dump`; `BACKUP_DIR` applies only to SQLite.
 
 ### Keep your fork current
 
@@ -544,6 +577,9 @@ fields for its type:
 | `constraint.updated` | `constraintId`, `name`, `fields` (which of `name`, `measure`, `metricKey`, `evidence`, `owner` changed), `actor` |
 | `constraint.stage` | `constraintId`, `name`, `from`, `to`, `note`, `actor` |
 | `constraint.ranked` | `constraintId`, `name`, `from`, `to` (rank before and after; `null` is out of the order), `actor` |
+| `standing_decision.proposed`, `standing_decision.updated` | `decisionId`, `reading`, `from`, `to` (state before and after), `fields` (each of `reading`, `topic`, `replaces` that changed, with `from` and `to`), `actor` |
+| `standing_decision.answered` | `decisionId`, `reading`, `from`, `to`, `note`, or `quote` and `answeredAt` for an answer given in chat, `actor` |
+| `standing_decision.replaced`, `standing_decision.undone` | `decisionId`, `reading`, `from`, `to`, `by` (only when replaced: the id of the decision that replaced it), `actor` |
 
 Status, archive, team and capacity events for projects, and update, decision, assignee and archive
 events for cards, are recorded from the time this history was added; earlier changes are not
@@ -558,7 +594,8 @@ you already hold. Read-only callers do not see events for projects hidden from r
 The matrix, kanban and teams pages update by themselves when data changes in another tab, from a
 teammate, or through the API. `GET /api/events` is a server-sent event stream (browser session
 or any API token). After each committed write it sends `{ "version": N, "kinds": [...] }`, where
-the kinds are those whose content changed (`projects`, `kanban`, `teams`, `sequence`, `constraints`). Every event has an `id`
+the kinds are those whose content changed (`projects`, `kanban`, `teams`, `sequence`, `constraints`,
+`standing_decisions`). Every event has an `id`
 for `Last-Event-ID`, and the stream sends a heartbeat every 25 seconds. Read-only viewers are
 compared against what they can see, so a change to a hidden project sends them nothing. A page
 waits to refresh while a dialog is open, a form field has focus or a drag is in progress. If the

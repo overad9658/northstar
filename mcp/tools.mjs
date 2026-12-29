@@ -127,7 +127,7 @@ export const tools = [
   },
   {
     name: 'get_activity',
-    description: 'Recent project, card and constraint events, newest first (constraint.created, constraint.updated, constraint.stage, constraint.ranked among them). since is an ISO 8601 time; limit is 1–500.',
+    description: 'Recent project, card, constraint and standing decision events, newest first (constraint.created, constraint.updated, constraint.stage, constraint.ranked, standing_decision.proposed, standing_decision.answered among them). since is an ISO 8601 time; limit is 1–500.',
     inputSchema: object({ since: text(64, 1), limit: { type: 'integer', minimum: 1, maximum: 500 } }),
     run: (api, args) => api.request('GET', '/api/activity', { query: args }),
   },
@@ -341,6 +341,29 @@ export const tools = [
       }
       return api.request('PUT', `/api/constraints/${target}/stage`, { body: { stage, ...(note === undefined ? {} : { note }) } });
     },
+  },
+  {
+    name: 'list_standing_decisions',
+    description: 'What a person decided, in their exact words (words), each with an agent\'s one-line reading of it. Only state "holds" counts: act on nothing else. Others: waiting (no answer yet), not_quite (the reading is off; answer.note may say how), thought, no_longer_holds, replaced (replacedBy names the newer one). Filter by state, topic, or words that must all appear, in any order. A card\'s own decision is something else: see decide_card.',
+    inputSchema: object({ state: { type: 'string', enum: ['waiting', 'holds', 'not_quite', 'thought', 'no_longer_holds', 'replaced'] }, topic: text(60, 1), words: text(200, 1) }),
+    run: (api, query) => api.request('GET', '/api/standing-decisions', { query }),
+  },
+  {
+    name: 'propose_standing_decision',
+    write: true,
+    description: 'Save something a person decided, for them to confirm; until they do, it does not count. words is exactly what they said, never your summary; reading is one line on how you understand it. A new one needs words, saidBy, saidAt (ISO 8601 with time zone), sourceSession, sourceMessage and reading; question (what they were answering), topic and replaces (the id of the decision that holds now) are optional. Sending the same words and saidAt again changes nothing. After "not quite", send id with a better reading: it waits again. Everything but reading, topic and replaces is fixed once saved.',
+    inputSchema: object({
+      id, words: text(4000, 1), question: text(2000), saidBy: text(80, 1), saidAt: text(64, 1), sourceSession: text(200, 1), sourceMessage: text(200, 1),
+      reading: text(200, 1), topic: text(60), replaces: orNull(id),
+    }),
+    run: (api, body) => api.request('PUT', '/api/standing-decisions/propose', { body, idempotent: true }),
+  },
+  {
+    name: 'answer_standing_decision',
+    write: true,
+    description: 'Record the answer a person gave you in chat to a standing decision. You cannot answer for them: quote is their exact answer and answeredAt when they gave it (ISO 8601 with time zone); the page shows both. Save first, then ask: an answer from before the last change to the decision is refused. A waiting one takes holds, not_quite or thought; one that holds takes no_longer_holds.',
+    inputSchema: object({ id, answer: { type: 'string', enum: ['holds', 'not_quite', 'thought', 'no_longer_holds'] }, quote: text(2000, 1), answeredAt: text(64, 1) }, ['id', 'answer', 'quote', 'answeredAt']),
+    run: (api, { id: decisionId, ...body }) => api.request('PUT', `/api/standing-decisions/${decisionId}/answer`, { body }),
   },
   {
     name: 'archive_card',

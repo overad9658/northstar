@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="description" content="Decisions in the exact words they were made in: what waits for an answer, and what holds.">
+    <title>Decisions — Northstar</title>
+    <link rel="icon" href="/favicon.svg">
+    <script src="/theme.js"></script>
+    <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/standing-decisions.css">
+    <script src="/standing-decisions.js" type="module"></script>
+    <script src="/main-menu.js" type="module"></script>
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="/" aria-label="Northstar home"><span class="brand-mark">N</span><span>Northstar</span></a>
+        <div class="topbar-actions"><button class="theme-toggle" data-theme-toggle type="button" aria-label="Switch to dark mode" aria-pressed="false"><span class="theme-icon-light" aria-hidden="true">☀</span><span class="theme-icon-dark" aria-hidden="true">☾</span></button><a class="button secondary button-link" href="/kanban.html">Kanban board</a></div>
+      </header>
+
+      <div class="sd">
+        <header class="sd-top">
+          <h1 class="sd-title">Decisions</h1>
+          <label class="search"><span aria-hidden="true">⌕</span><input id="decisions-search" type="search" placeholder="Find words" aria-label="Find words in the decisions"></label>
+        </header>
+        <div id="decisions" aria-busy="true"></div>
+      </div>
+      <div class="sd-notice" id="decisions-notice" role="status" tabindex="-1"></div>
+    </main>
+  </body>
+</html>

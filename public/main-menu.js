@@ -28,6 +28,7 @@ if (header && actions && !header.querySelector('.app-menu')) {
       + item('/progress.html', '↗', 'Progress', 'Daily numbers and reports')
       + item('/sequence.html', '≡', 'Sequence', 'What happens next, and who does it')
       + item('/constraints.html', '◆', 'Constraints', 'The #1 constraint and the work aimed at it')
+      + item('/standing-decisions.html', '✓', 'Decisions', 'What you decided, in your own words')
       + item('/okrs.html', '◎', 'OKRs', 'Objectives, results, and linked work')
       + item('/teams.html', '◎', 'Teams', 'Capacity and ownership')
       + item('/docs.html', '?', 'Docs', 'API and MCP reference')
