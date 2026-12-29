@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.9.0](https://github.com/overad9658/northstar/compare/v1.8.8...v1.9.0) (2026-12-29)
+
+
+### Features
+
+* add prometheus metrics ([605accc](https://github.com/overad9658/northstar/commit/605accc6382e836c370ebb90f4de50c486c87459))
+
 ## [1.8.8](https://github.com/overad9658/northstar/compare/v1.8.7...v1.8.8) (2026-12-28)
 
 
