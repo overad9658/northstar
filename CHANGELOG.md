@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.10.0](https://github.com/overad9658/northstar/compare/v1.9.0...v1.10.0) (2026-12-29)
+
+
+### Features
+
+* add daily backup, decisions tracking ([d77aa3b](https://github.com/overad9658/northstar/commit/d77aa3bb8515df916ea308c410a03e9c25b9c4f0))
+
 ## [1.9.0](https://github.com/overad9658/northstar/compare/v1.8.8...v1.9.0) (2026-12-29)
 
 
